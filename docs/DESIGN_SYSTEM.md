@@ -155,3 +155,7 @@ Only intentionally wide content should scroll horizontally. The entire mobile pa
 ## Pass 01 component mapping
 
 The sidebar and breadcrumbs provide workspace and role navigation. Classification colors live on pool labels and light pool surfaces. Stage colors are limited to milestone bars and stage summaries. The candidate list uses compact rows, visible focus, and labeled evidence indicators with full explanations in the drawer. On mobile, users can expand a short evidence summary or open the full-screen drawer. Drawers use Motion for entry and respect the user's reduced-motion preference.
+
+## Pass 02 refinement
+
+Medium-weight headings and candidate names, softened borders, charcoal actions, and small semantic dots preserve the hierarchy. Shared comboboxes use a focused trigger and a listbox with a selected option, arrow navigation and Escape dismissal. Data tables use abbreviated role criteria with focus tooltips. Narrow views expose expandable evidence and full-screen candidate inspection. The board keeps one horizontal scroll region with 268px columns, lightly tinted stage surfaces and separately colored candidate badges.

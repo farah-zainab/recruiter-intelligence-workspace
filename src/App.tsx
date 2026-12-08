@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowRight, BriefcaseBusiness, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp, FileStack, FlaskConical, GitPullRequest, LayoutGrid, MapPin, Menu, PanelLeftClose, Plus, Settings2, SlidersHorizontal, Target, UsersRound, X } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, CalendarDays, Check, ChevronRight, CircleHelp, FileStack, FlaskConical, GitPullRequest, LayoutGrid, MapPin, Menu, PanelLeftClose, Plus, Settings2, SlidersHorizontal, Target, UsersRound, X } from 'lucide-react';
 import { CandidateDetail, CandidateScreen, CandidateTable } from './candidates';
 import { CreateJob, CriteriaScreen } from './criteria';
-import { poolCounts, seedWorkspace, stages } from './domain';
+import { poolCounts, seedWorkspace } from './domain';
 import type { Criterion, Job, Pool, Workspace } from './domain';
 import { readWorkspace, saveWorkspace } from './storage';
 import { Dialog, Empty, Header, PoolCards, PoolGuide } from './ui';
+import { Pipeline } from './pipeline';
+import { Interviews } from './interviews';
+import { Applications } from './applications';
+import { Select } from './select';
+import { log, pipelineFor } from './workflow';
 
 const jobNav = [
   { title: 'Overview', icon: LayoutGrid },
@@ -30,11 +35,11 @@ function Overview({ job, go, open, onPool, showGuide }: { job: Job; go: (screen:
       <PoolCards counts={count} go={onPool} />
     </section>
     <section className="overview-section" aria-labelledby="progress-heading">
-      <div className="section-head"><div><h2 id="progress-heading">Hiring progress</h2><p>Recruiter decisions across the hiring stages.</p></div><button className="text-button" onClick={() => go('Hiring Pipeline')}>View pipeline <ChevronRight size={15}/></button></div>
+      <div className="section-head"><div><h2 id="progress-heading">Hiring progress</h2><p>Current stage occupancy. Counts show where candidates are now.</p></div><button className="text-button" onClick={() => go('Hiring Pipeline')}>View pipeline <ChevronRight size={15}/></button></div>
       <div className="progress-grid"><div className="panel milestones"><div className="minor-heading"><GitPullRequest size={15}/> Recruitment milestones</div>
-        <div className="milestone-track">{stages.map((stage, index) => {
-          const inStage = job.candidates.filter(candidate => candidate.stage === stage).length;
-          return <div key={stage} className={'milestone stage-' + index}><div className="stage-line"/><strong>{inStage}</strong><small>{stage}</small></div>;
+        <div className="milestone-track">{pipelineFor(job).map(stage => {
+          const inStage = job.candidates.filter(candidate => candidate.stage === stage.id).length;
+          return <div key={stage.id} className={'milestone stage-' + stage.color}><div className="stage-line"/><strong>{inStage}</strong><small>{stage.label}</small></div>;
         })}</div>
       </div><div className="panel target"><div className="minor-heading"><Target size={15}/> Hiring target</div><div className="target-value"><strong>{hired}</strong><span> / {job.positions} hired</span></div>
         <progress value={Math.min(hired, job.positions)} max={job.positions} aria-label="Hiring target completion"/>
@@ -50,6 +55,7 @@ export function App() {
   const [workspace, setWorkspace] = useState<Workspace>(seedWorkspace);
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState(false);
+  const [savedWorkspace, setSavedWorkspace] = useState<Workspace>();
   const [screen, setScreen] = useState<Screen>('Overview');
   const [jobId, setJobId] = useState('senior-product-designer');
   const [pool, setPool] = useState<Pool | 'All'>('All');
@@ -73,14 +79,19 @@ export function App() {
 
   useEffect(() => {
     let active = true;
-    readWorkspace().then(saved => { if (active && saved?.jobs.length) setWorkspace(saved); })
+    readWorkspace().then(saved => { if (active && saved?.jobs.length) setWorkspace({ ...saved, jobs: saved.jobs.map(job => ({ ...job, applications: job.applications?.map(item =>
+      item.status === 'Queued' || item.status === 'Processing' ? { ...item, status: 'Queued', detail: 'Interrupted. Retry to resume.' } : item) })) }); })
       .catch(() => { if (active) setStorageError(true); })
       .finally(() => { if (active) setReady(true); });
     return () => { active = false; };
   }, []);
   useEffect(() => {
     if (!ready) return;
-    pendingWrite.current = pendingWrite.current.then(() => saveWorkspace(workspace)).catch(() => setStorageError(true));
+    pendingWrite.current = pendingWrite.current.then(async () => {
+      await saveWorkspace(workspace);
+      setSavedWorkspace(workspace);
+      setStorageError(false);
+    }).catch(() => setStorageError(true));
   }, [ready, workspace]);
 
   const job = workspace.jobs.find(item => item.id === jobId) ?? workspace.jobs[0];
@@ -102,11 +113,11 @@ export function App() {
   }
   function shortlist(ids: string[]) {
     const eligible = new Set(job.candidates.filter(item => !item.stage && ids.includes(item.id)).map(item => item.id));
-    updateJob(current => ({ ...current, candidates: current.candidates.map(item => eligible.has(item.id) && !item.stage ? { ...item, stage: 'Shortlisted' } : item) }));
+    if (eligible.size) updateJob(current => log({ ...current, candidates: current.candidates.map(item => eligible.has(item.id) && !item.stage ? { ...item, stage: 'Shortlisted' } : item) }, `Shortlisted ${eligible.size} candidate(s)`));
     setMessage(eligible.size ? `${eligible.size} ${eligible.size === 1 ? 'candidate' : 'candidates'} shortlisted.` : 'The selected candidates already have a recruitment stage.');
   }
   function apply(criteria: Criterion[]) {
-    updateJob(current => ({ ...current, criteria }));
+    updateJob(current => log({ ...current, criteria }, 'Applied hiring criteria'));
     setMessage('Hiring criteria applied.');
   }
 
@@ -121,14 +132,14 @@ export function App() {
         <button aria-label="Create Job" aria-current={screen === 'Create Job' ? 'page' : undefined} onClick={() => navigate('Create Job')}><Plus size={16}/> <span>Create Job</span></button>
         <button aria-label="Settings" onClick={() => { setMenu(false); setModal('settings'); }}><Settings2 size={16}/> <span>Settings</span></button>
       </nav>
-      <div className="job-switch"><label htmlFor="active-job">Selected job</label><div><select id="active-job" value={job.id} onChange={event => chooseJob(event.target.value)}>{workspace.jobs.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}</select><ChevronDown size={14}/></div></div>
+      <div className="job-switch"><span>Selected job</span><Select label="Selected job" value={job.id} options={workspace.jobs.map(item => ({ value: item.id, label: item.title }))} onChange={chooseJob}/></div>
       <nav aria-label="Selected job" className="job-nav">{jobNav.map(({ title, icon: Icon }) => <button key={title} aria-label={title} aria-current={screen === title ? 'page' : undefined} onClick={() => navigate(title)}><Icon size={16}/> <span>{title}</span></button>)}</nav>
       <div className="sidebar-bottom"><FlaskConical size={16}/><div><strong>Demo workspace</strong><small>Fictional candidate data</small></div></div>
     </aside>
     <div className="workspace">
       <div className="topbar"><button className="icon menu-button" ref={openMenu} aria-label="Open navigation" aria-expanded={menu} onClick={() => setMenu(true)}><Menu size={19}/></button>
         <div className="breadcrumbs"><button onClick={() => navigate('All Jobs')}>Jobs</button><ChevronRight size={13}/>{contextual && <><button className="job-crumb" onClick={() => navigate('Overview')}>{job.title}</button><ChevronRight size={13}/></>}<span>{screen}</span></div>
-        <span className="demo-tag"><FlaskConical size={13}/> <span>Simulated assessment</span></span>
+        <div className="top-status"><span className="save-status" aria-live="polite">{ready && !storageError ? savedWorkspace === workspace ? 'Saved locally' : 'Saving locally…' : ''}</span><span className="demo-tag"><FlaskConical size={13}/> <span>Simulated assessment</span></span></div>
       </div>
       <main className="main" id="main" ref={main} tabIndex={-1}>
         {storageError && <p className="warning" role="alert">Browser storage is unavailable. Changes may be lost on refresh.</p>}
@@ -139,19 +150,19 @@ export function App() {
           {screen === 'Overview' && <Overview job={job} go={navigate} open={setCandidateId} onPool={next => { navigate('Candidates'); setPool(next); }} showGuide={() => setModal('guide')}/>}
           {screen === 'Hiring Criteria' && <CriteriaScreen key={job.id} job={job} apply={apply}/>}
           {screen === 'Candidates' && <CandidateScreen key={job.id} job={job} pool={pool} changePool={setPool} open={setCandidateId} shortlist={shortlist}/>}
-          {screen === 'Applications' && <><Header title="Applications" description="Review the applications associated with this role."/><div className="notice"><ArrowDownToLine size={17}/> PDF upload and processing are planned for Pass 02.</div>
-            {job.candidates.length ? <div className="panel applications-summary"><FileStack size={20}/><div><h2>{job.candidates.length} synthetic applications</h2><p>Open the candidate list to review the available evidence.</p></div><button className="button" onClick={() => navigate('Candidates')}>View candidates <ArrowRight size={14}/></button></div> : <Empty title="No applications yet" detail="PDF intake will be available in Pass 02."/>}</>}
-          {screen === 'Hiring Pipeline' && <><Header title="Hiring Pipeline" description="Track recruiter-led progression across recruitment stages."/><div className="notice"><GitPullRequest size={17}/> Stage editing and candidate movement are planned for Pass 02.</div><div className="panel stage-summary">{stages.map((stage, index) => <div key={stage} className={'stage-' + index}><i/><strong>{stage}</strong><span>{job.candidates.filter(item => item.stage === stage).length}</span></div>)}</div></>}
-          {screen === 'Interviews' && <><Header title="Interview Planning" description="Plan interview capacity and prioritize candidates."/><div className="panel"><Empty title="Interview planning is coming in Pass 02" detail="Capacity, rounds and reserve candidates will be configured by the recruiter."/></div></>}
+          {screen === 'Applications' && <Applications key={job.id} job={job} update={updateJob} open={setCandidateId}/>}
+          {screen === 'Hiring Pipeline' && <Pipeline key={job.id} job={job} update={updateJob} open={setCandidateId}/>}
+          {screen === 'Interviews' && <Interviews key={job.id} job={job} update={updateJob} open={setCandidateId}/>}
         </>}
         {message && <div className="toast" role="status"><Check size={16}/>{message}<button className="icon" aria-label="Dismiss message" onClick={() => setMessage('')}><X size={15}/></button></div>}
       </main>
     </div>
     {contextual && <nav className="bottom-nav" aria-label="Mobile job navigation">{jobNav.filter(entry => mobileNav.includes(entry.title)).map(({ title, icon: Icon }) =>
       <button key={title} aria-current={screen === title ? 'page' : undefined} onClick={() => navigate(title)}><Icon size={17}/>{title === 'Hiring Pipeline' ? 'Pipeline' : title}</button>)}</nav>}
-    {candidate && <CandidateDetail key={candidate.id} candidate={candidate} job={job} close={() => setCandidateId(undefined)} shortlist={shortlist}/>}
+    {candidate && <CandidateDetail key={candidate.id} candidate={candidate} job={job} close={() => setCandidateId(undefined)} shortlist={shortlist} update={updateJob}/>}
     {modal === 'guide' && <Dialog title="Candidate pools" onClose={() => setModal(undefined)}><div className="modal-content"><PoolGuide/></div></Dialog>}
-    {modal === 'settings' && <Dialog title="Workspace settings" onClose={() => setModal(undefined)}><div className="modal-content"><h3>Demo data</h3><p>Jobs, criteria and recruitment decisions are stored in this browser.</p><button className="button danger" onClick={() => setModal('reset')}>Reset demo</button></div></Dialog>}
+    {modal === 'settings' && <Dialog title="Workspace settings" onClose={() => setModal(undefined)}><div className="modal-content"><h3>Demo data</h3><p>Jobs, criteria and recruitment decisions are stored in this browser.</p><button className="button danger" onClick={() => setModal('reset')}>Reset demo</button><h3 className="activity-title">Activity for {job.title}</h3>
+      {job.activity?.length ? <ul className="activity-list">{job.activity.map(item => <li key={item.id}><span>{item.label}</span><time dateTime={item.at}>{new Date(item.at).toLocaleString()}</time></li>)}</ul> : <p>No recorded activity yet.</p>}</div></Dialog>}
     {modal === 'reset' && <Dialog title="Reset demo?" onClose={() => setModal(undefined)}><div className="modal-content"><p>This replaces local jobs, edits and recruitment decisions with the original fictional data.</p><div className="actions"><button className="button" onClick={() => setModal('settings')}>Cancel</button><button className="button primary" onClick={() => { setWorkspace(seedWorkspace()); chooseJob('senior-product-designer'); setModal(undefined); setMessage('Demo restored.'); }}>Restore original demo</button></div></div></Dialog>}
   </div>;
 }

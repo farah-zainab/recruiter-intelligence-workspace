@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Plus, Trash2 } from 'lucide-react';
-import { classify, poolCounts, pools, priorities, sampleCriteria } from './domain';
-import type { Criterion, Job, Priority } from './domain';
+import { classify, evidenceFor, poolCounts, pools, priorities, sampleCriteria } from './domain';
+import type { Criterion, Job } from './domain';
 import { Dialog, Header, PoolLabel } from './ui';
+import { Select, optionsOf } from './select';
 
 function CriteriaRows({ criteria, setCriteria }: { criteria: Criterion[]; setCriteria: (items: Criterion[]) => void }) {
   function change(index: number, patch: Partial<Criterion>) {
@@ -12,8 +13,11 @@ function CriteriaRows({ criteria, setCriteria }: { criteria: Criterion[]; setCri
     <div className="criteria-grid criteria-labels"><span>Criterion</span><span>Priority</span><span /></div>
     {criteria.map((criterion, index) => <div className="criteria-grid" key={criterion.id}>
       <div className="criterion-name"><input aria-label={`Criterion ${index + 1}`} value={criterion.label} onChange={event => change(index, { label: event.target.value })} />
-        {criterion.minYears !== undefined && <label className="year-input"><input aria-label="Minimum years" type="number" min="0" max="60" value={criterion.minYears} onChange={event => change(index, { minYears: Math.max(0, Math.min(60, Number(event.target.value))) })} /> years minimum</label>}</div>
-      <select aria-label={`Priority ${index + 1}`} value={criterion.priority} onChange={event => change(index, { priority: event.target.value as Priority })}>{priorities.map(priority => <option key={priority}>{priority}</option>)}</select>
+        {criterion.minYears !== undefined
+          ? <label className="year-input"><input aria-label="Minimum years" type="number" min="0" max="60" value={criterion.minYears} onChange={event => change(index, { minYears: Math.max(0, Math.min(60, Number(event.target.value))) })} /> years minimum
+          <button className="icon" aria-label={`Remove years minimum for criterion ${index + 1}`} onClick={() => change(index, { minYears: undefined })}>×</button></label>
+          : <button className="text-button years-toggle" aria-label={`Set years minimum for criterion ${index + 1}`} onClick={() => change(index, { minYears: 1 })}>+ Years</button>}</div>
+      <div className={'priority-select priority-' + priorities.indexOf(criterion.priority)}><Select label={`Priority ${index + 1}`} value={criterion.priority} options={optionsOf(priorities)} onChange={priority => change(index, { priority })}/></div>
       <button className="icon" aria-label={`Remove criterion ${index + 1}`} onClick={() => setCriteria(criteria.filter((_, position) => position !== index))}><Trash2 size={15}/></button>
     </div>)}
     <button className="button" onClick={() => setCriteria([...criteria, { id: crypto.randomUUID(), label: '', priority: 'Negotiable' }])}><Plus size={15} /> Add criterion</button>
@@ -27,26 +31,57 @@ function clean(criteria: Criterion[]) {
 export function CriteriaScreen({ job, apply }: { job: Job; apply: (criteria: Criterion[]) => void }) {
   const [draft, setDraft] = useState(job.criteria);
   const [preview, showPreview] = useState(false);
+  const [inspect, setInspect] = useState(false);
   const changed = JSON.stringify(draft) !== JSON.stringify(job.criteria);
   const normalized = clean(draft).map(item => {
     const original = job.criteria.find(criterion => criterion.id === item.id);
     // A changed requirement needs new evidence. Priority and threshold edits keep the original evidence.
     return original && original.label.toLowerCase() !== item.label.toLowerCase()
-      ? { ...item, id: 'revised-' + item.id, minYears: undefined }
+      ? { ...item, id: 'revised-' + item.id }
       : item;
   });
   const before = poolCounts(job);
   const after = poolCounts(job, normalized);
-  const shifted = job.candidates.filter(candidate => classify(candidate, normalized) !== classify(candidate, job.criteria)).length;
+  const affected = job.candidates.flatMap(candidate => {
+    const original = classify(candidate, job.criteria);
+    const proposed = classify(candidate, normalized);
+    return original === proposed ? [] : [{ candidate, original, proposed }];
+  });
+  const shifted = affected.length;
+  const total = job.candidates.length;
+  const changes = [
+    ...clean(draft).flatMap(item => {
+      const original = job.criteria.find(criterion => criterion.id === item.id);
+      if (!original) return [`Added ${item.label} · ${item.priority}`];
+      const details = [
+        item.label !== original.label && `renamed from ${original.label}`,
+        item.priority !== original.priority && `${original.priority} → ${item.priority}`,
+        item.minYears !== original.minYears && `minimum ${original.minYears ?? '—'} → ${item.minYears ?? '—'} years`,
+      ].filter(Boolean);
+      return details.length ? [`${item.label} · ${details.join(' · ')}`] : [];
+    }),
+    ...job.criteria.filter(item => !draft.some(criterion => criterion.id === item.id)).map(item => `Removed ${item.label}`),
+  ];
   return <>
-    <Header title="Hiring Criteria" description="Define the evidence that matters for this role." actions={<><button className="button" disabled={!changed} onClick={() => setDraft(job.criteria)}>Discard changes</button><button className="button primary" disabled={!changed || normalized.length !== draft.length} onClick={() => showPreview(true)}>Preview impact <ArrowRight size={15}/></button></>}/>
-    <section className="panel form-panel"><div className="section-head"><div><h2>Assessment criteria</h2><p>Preview changes before applying them. Renamed requirements need fresh evidence.</p></div><span className="meta">{changed ? 'Unapplied draft' : `${draft.length} criteria`}</span></div>
+    <Header title="Hiring Criteria" description="Define the evidence that matters for this role." actions={<><button className="button" disabled={!changed} onClick={() => setDraft(job.criteria)}>Discard changes</button><button className="button primary" disabled={!changed || normalized.length !== draft.length} onClick={() => { setInspect(false); showPreview(true); }}>Preview impact <ArrowRight size={15}/></button></>}/>
+    <section className="panel form-panel"><div className="section-head"><div><h2>Assessment criteria</h2><p>Preview changes before applying them. Renamed requirements need fresh evidence.</p></div><span className="meta">{changed ? 'Unapplied draft' : `Saved · ${draft.length} criteria`}</span></div>
       <CriteriaRows criteria={draft} setCriteria={setDraft}/>
       {normalized.length !== draft.length && <p className="warning" role="status">Name each criterion before previewing changes.</p>}
     </section>
     <section className="priority-guide"><h2>How priorities work</h2><dl><div><dt>Essential</dt><dd>Requires documented evidence before qualification.</dd></div><div><dt>Negotiable</dt><dd>Documented equivalent experience can address a gap.</dd></div><div><dt>Bonus</dt><dd>Highlights desirable additional experience.</dd></div><div><dt>Optional</dt><dd>Missing evidence does not disadvantage a candidate.</dd></div></dl></section>
-    {preview && <Dialog title="Criteria impact" onClose={() => showPreview(false)}><div className="modal-content"><p>{shifted} of {job.candidates.length} candidates would change pools. Recruitment stages remain independent.</p>
-      <div className="impact">{pools.map(pool => <div key={pool}><PoolLabel pool={pool}/><span>{before[pool]} → <strong>{after[pool]}</strong></span></div>)}</div>
+    {preview && <Dialog title="Criteria impact" onClose={() => showPreview(false)} wide><div className="modal-content">
+      <p>{shifted} of {total} candidates ({total ? (100 * shifted / total).toFixed(1) : '0'}%) would change pools. Recruitment decisions remain unchanged.</p>
+      <h3>Changed requirements</h3><ul className="impact-changes">{changes.map(change => <li key={change}>{change}</li>)}</ul>
+      <div className="impact">{pools.map(pool => {
+        const difference = after[pool] - before[pool];
+        return <div key={pool} className={'impact-row pool-' + pools.indexOf(pool)}><PoolLabel pool={pool}/>
+          <div className="impact-bars" aria-hidden="true"><i style={{ width: `${total ? 100 * before[pool] / total : 0}%` }}/><i style={{ width: `${total ? 100 * after[pool] / total : 0}%` }}/></div>
+          <span>{before[pool]} → <strong>{after[pool]}</strong> <small>({difference > 0 ? '+' : ''}{difference})</small></span></div>;
+      })}</div>
+      {!!shifted && <button className="button" aria-expanded={inspect} onClick={() => setInspect(!inspect)}>{inspect ? 'Hide affected candidates' : 'Inspect affected candidates'}</button>}
+      {inspect && <ul className="impact-people">{affected.map(({candidate, original, proposed}) => <li key={candidate.id}>
+        <details><summary><strong>{candidate.name}</strong> · {original} → {proposed}</summary>
+          <ul>{normalized.map(criterion => <li key={criterion.id}>{criterion.label}: {evidenceFor(candidate, criterion).state}</li>)}</ul></details></li>)}</ul>}
       <div className="actions"><button className="button" onClick={() => showPreview(false)}>Back to draft</button><button className="button primary" onClick={() => { apply(normalized); setDraft(normalized); showPreview(false); }}>Apply criteria</button></div>
     </div></Dialog>}
   </>;

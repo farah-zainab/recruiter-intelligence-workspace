@@ -497,3 +497,10 @@ Report:
 Do not claim that untested functionality works. Do not deploy, push changes to a remote repository or introduce paid services without explicit authorization.
 
 Begin implementation now.
+## Pass 02 additions
+
+1. Preserve the approved shell and overview. Report current stage occupancy separately from the hiring target.
+2. Keep draft criteria editable. Show requirement and population changes before an explicit apply. Explain candidates from stored evidence, with source distinctions and correction history.
+3. Support comparison, review flags and bulk selection across filters. Keep recruitment placement independent of pool classification.
+4. Provide a continuous, scrollable pipeline with recruiter-driven moves, ordering, stage customization, undo and separate outcomes. Interview allocation is explicit, capacity-aware and synchronized with movement.
+5. Process, display and persist PDFs locally. Use fictional demonstration files and label deterministic assessment. Unsupported evidence remains unknown. Scanned files require manual review or OCR.

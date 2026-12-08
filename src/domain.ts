@@ -5,11 +5,21 @@ export type Pool = typeof pools[number];
 export const states = ['Met', 'Partially evidenced', 'Unknown', 'Not met'] as const;
 export type EvidenceState = typeof states[number];
 export type Criterion = { id: string; label: string; priority: Priority; minYears?: number };
-export type Evidence = { state: EvidenceState; excerpt: string; source: 'Claimed' | 'Documented'; equivalent?: string };
+export type Evidence = { state: EvidenceState; excerpt: string; source: 'Claimed' | 'Documented' | 'Independently verified'; equivalent?: string; reference?: string; years?: number };
 export const stages = ['Shortlisted', 'Screening', 'Interview 1', 'Interview 2', 'Final evaluation', 'Offer', 'Hired'] as const;
-export type Stage = typeof stages[number];
-export type Candidate = { id: string; name: string; title: string; years: number; evidence: Record<string, Evidence>; stage?: Stage };
-export type Job = { id: string; title: string; team: string; location: string; positions: number; criteria: Criterion[]; candidates: Candidate[] };
+export type Stage = string;
+export const outcomes = ['On hold', 'Rejected', 'Withdrawn'] as const;
+export type PipelineStage = { id: string; label: string; color: number; collapsed?: boolean };
+export type InterviewPlan = { capacity: number; duration: number; allocated: string[]; reserves: string[] };
+export type Application = {
+  id: string; name: string; file: ArrayBuffer; hash?: string;
+  status: 'Queued' | 'Processing' | 'Ready' | 'Duplicate' | 'Needs review' | 'Failed';
+  detail?: string; candidateId?: string; duplicateOf?: string; extracted?: { index: number; text: string }[];
+};
+export type Correction = { criterionId: string; before: Evidence; after: Evidence; reason: string; at: string };
+export type Activity = { id: string; label: string; at: string };
+export type Candidate = { id: string; name: string; title: string; years: number; evidence: Record<string, Evidence>; stage?: Stage; corrections?: Correction[]; reviewLater?: boolean; priority?: boolean };
+export type Job = { id: string; title: string; team: string; location: string; positions: number; criteria: Criterion[]; candidates: Candidate[]; pipeline?: PipelineStage[]; interviews?: Record<string, InterviewPlan>; applications?: Application[]; activity?: Activity[] };
 export type Workspace = { jobs: Job[] };
 
 export const sampleCriteria: Criterion[] = [
@@ -23,10 +33,14 @@ export const sampleCriteria: Criterion[] = [
 
 export function evidenceFor(candidate: Candidate, criterion: Criterion): Evidence {
   const unknown: Evidence = { state: 'Unknown', excerpt: 'The available CV evidence does not establish this criterion.', source: 'Documented' };
+  const correction = candidate.corrections?.slice().reverse().find(item => item.criterionId === criterion.id);
+  if (correction) return correction.after;
   const entry = candidate.evidence[criterion.id];
   if (!entry) return unknown;
-  if (criterion.id === 'experience' && criterion.minYears !== undefined) {
-    return { ...entry, state: candidate.years >= criterion.minYears ? 'Met' : 'Not met' };
+  if (criterion.minYears !== undefined) {
+    const years = entry.years ?? (criterion.id === 'experience' ? candidate.years : undefined);
+    if (years === undefined) return { ...entry, state: 'Unknown' };
+    return { ...entry, state: years >= criterion.minYears ? 'Met' : 'Not met' };
   }
   return entry;
 }
@@ -35,12 +49,12 @@ export function classify(candidate: Candidate, criteria: Criterion[]): Pool {
   if (!criteria.some(item => item.priority === 'Essential' || item.priority === 'Negotiable')) return 'Needs clarification';
   const essential = criteria.filter(item => item.priority === 'Essential').map(item => evidenceFor(candidate, item));
   const negotiable = criteria.filter(item => item.priority === 'Negotiable').map(item => evidenceFor(candidate, item));
-  if (essential.some(item => item.state === 'Not met')) return 'Low alignment';
-  if (essential.some(item => item.state !== 'Met' || item.source !== 'Documented')) return 'Needs clarification';
+  if (essential.some(item => item.state === 'Not met' && item.source !== 'Claimed')) return 'Low alignment';
+  if (essential.some(item => item.state !== 'Met' || item.source === 'Claimed')) return 'Needs clarification';
   const gaps = negotiable.filter(item => item.state !== 'Met');
   if (gaps.length === 0) return 'Qualified';
-  if (gaps.every(item => item.source === 'Documented' && item.equivalent)) return 'Surprise';
-  if (gaps.some(item => item.state === 'Not met' && !item.equivalent)) return 'Low alignment';
+  if (gaps.every(item => item.source !== 'Claimed' && item.state !== 'Unknown' && item.equivalent?.trim())) return 'Surprise';
+  if (gaps.some(item => item.state === 'Not met' && item.source !== 'Claimed' && !item.equivalent)) return 'Low alignment';
   return 'Needs clarification';
 }
 
