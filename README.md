@@ -33,3 +33,7 @@ Run `npm run build` before `npm test`. To use an existing Linux Chromium install
 - **Evidence:** Sample-field assessment uses explicitly labeled evidence in fictional CVs. Free-form PDFs receive no automatic assessment. Recruiters can make evidence corrections with a reason and inspect the history. Keep real candidate data out of the public portfolio demonstration.
 - **Pipeline and interviews:** Stage IDs stay stable on rename. Candidates in removed custom stages return to the inbox. Forward movement and interview allocations are recruiter actions. There is no calendar or invite integration. Undo covers the most recent board action during the current board visit.
 - **Browser checks:** Run `npx playwright install webkit` and `RECRUITER_BROWSER=webkit npm test` to execute the suite with Playwright WebKit. Chromium is the default.
+
+### PDF retries and removal
+
+Failed documents with retained bytes can be retried individually or in a batch. Removing a local application requires confirmation and deletes the original, extracted text and linked candidate data, including that record's allocations and decisions. Other candidates and their decisions stay in place. The compatibility suite includes a two-page fictional PDF made with ReportLab and checks extraction without stream async iteration or Blob convenience readers.

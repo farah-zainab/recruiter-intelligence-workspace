@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Header, Empty } from './ui';
+import { Header, PoolLabel } from './ui';
+import { Ellipsis, Star } from 'lucide-react';
+import { classify } from './domain';
 import { Select, optionsOf } from './select';
 import { defaultPlan, log, moveCandidates, rounds } from './workflow';
 import type { UpdateJob } from './workflow';
@@ -42,7 +44,12 @@ export function Interviews({ job, update, open }: { job: Job; update: UpdateJob;
         <label>Maximum interviews<input aria-label="Maximum interviews" type="number" min="0" max="350" value={plan.capacity} onChange={event => change({ capacity: Math.max(0, Math.min(350, Math.trunc(event.target.valueAsNumber || 0))) })}/></label>
         <label>Minutes per interview<input aria-label="Minutes per interview" type="number" min="5" max="480" value={plan.duration} onChange={event => change({ duration: Math.max(5, Math.min(480, Math.trunc(event.target.valueAsNumber || 5))) })}/></label>
       </div>
-      <dl className="workflow-stats"><div><dt>Allocated</dt><dd>{plan.allocated.length}</dd></div><div><dt>Remaining slots</dt><dd>{Math.max(0, plan.capacity - plan.allocated.length)}</dd></div><div><dt>Total interview time</dt><dd>{formatMinutes(plan.allocated.length * plan.duration)}</dd></div></dl>
+      <div className="interview-planner-metrics"><div>
+        <div className="capacity-label"><strong>{plan.allocated.length} / {plan.capacity} allocated</strong><span>{Math.max(0, plan.capacity - plan.allocated.length)} slots left</span></div>
+        <progress aria-label="Interview capacity used" max={Math.max(1, plan.capacity)} value={Math.min(plan.capacity, plan.allocated.length)}/>
+      </div><div className="planned-time"><strong>{formatMinutes(plan.allocated.length * plan.duration)}</strong><span> / {formatMinutes(plan.capacity * plan.duration)} planned</span></div></div>
+      <div className="duration-presets" aria-label="Duration presets">{[15, 30, 45, 60, 90].map(minutes =>
+        <button key={minutes} className="button" aria-pressed={plan.duration === minutes} onClick={() => change({ duration: minutes })}>{minutes} min</button>)}</div>
       {full && <p className="warning" role="status">{plan.allocated.length > plan.capacity ? 'Allocations exceed capacity.' : 'Interview capacity reached.'} Increase capacity or remove an allocation to add another.</p>}
       <div className="workflow-row interview-add"><Select label="Interview candidate" value={candidateId}
         options={[{ value: '', label: 'Choose candidate' }, ...choices.map(candidate => ({ value: candidate.id, label: candidate.name }))]} onChange={setCandidateId}/>
@@ -57,13 +64,20 @@ export function Interviews({ job, update, open }: { job: Job; update: UpdateJob;
         {section.ids.map(id => {
           const candidate = job.candidates.find(item => item.id === id);
           if (!candidate) return null;
-          return <div key={id} className="workflow-row interview-person"><button className="text-button" onClick={() => open(id)}>{candidate.name}</button>
-            <button className="button" aria-pressed={!!candidate.priority} onClick={() => update(current => ({ ...current, candidates: current.candidates.map(item => item.id === id ? { ...item, priority: !item.priority } : item) }))}>{candidate.priority ? 'Priority' : 'Prioritize'}</button>
-            {section.key === 'reserves' && <button className="button" disabled={full || ['Hired', 'Rejected', 'Withdrawn'].includes(candidate.stage ?? '')} onClick={() => allocate(id)}>Allocate</button>}
-            <button className="button" onClick={() => change({ [section.key]: section.ids.filter(item => item !== id) })}>Remove</button>
+          return <div key={id} className="workflow-row interview-person">
+            <div className="interview-identity"><button className="candidate-name" onClick={() => open(id)}><strong>{candidate.name}</strong></button>
+              <small>{candidate.title}{candidate.years ? ` · ${candidate.years} years` : ''}</small></div>
+            <PoolLabel pool={classify(candidate, job.criteria)}/>
+            {candidate.priority && <Star size={13} className="card-priority" aria-label="Priority candidate" role="img"/>}
+            <details className="interview-person-menu"><summary className="icon" aria-label={`Actions for ${candidate.name}`}><Ellipsis size={16}/></summary>
+              <div className="card-menu-items">
+                <button className="button" aria-pressed={!!candidate.priority} onClick={() => update(current => ({ ...current, candidates: current.candidates.map(item => item.id === id ? { ...item, priority: !item.priority } : item) }))}>{candidate.priority ? 'Remove priority' : 'Prioritize'}</button>
+                {section.key === 'reserves' && <button className="button" disabled={full || ['Hired', 'Rejected', 'Withdrawn'].includes(candidate.stage ?? '')} onClick={() => allocate(id)}>Allocate</button>}
+                <button className="button" onClick={() => change({ [section.key]: section.ids.filter(item => item !== id) })}>Remove</button>
+              </div></details>
           </div>;
         })}
-        {!section.ids.length && <Empty title={section.key === 'reserves' ? 'No reserves yet' : 'No interviews allocated'} detail="Choose a candidate above to add them to this round."/>}
+        {!section.ids.length && <p className="compact-empty muted">{section.key === 'reserves' ? 'No reserves yet' : 'No interviews allocated'}</p>}
       </div></section>)}
   </>;
 }

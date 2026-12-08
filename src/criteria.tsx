@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Plus, Trash2, Ellipsis } from 'lucide-react';
 import { classify, evidenceFor, poolCounts, pools, priorities, sampleCriteria } from './domain';
 import type { Criterion, Job } from './domain';
 import { Dialog, Header, PoolLabel } from './ui';
@@ -16,7 +16,7 @@ function CriteriaRows({ criteria, setCriteria }: { criteria: Criterion[]; setCri
         {criterion.minYears !== undefined
           ? <label className="year-input"><input aria-label="Minimum years" type="number" min="0" max="60" value={criterion.minYears} onChange={event => change(index, { minYears: Math.max(0, Math.min(60, Number(event.target.value))) })} /> years minimum
           <button className="icon" aria-label={`Remove years minimum for criterion ${index + 1}`} onClick={() => change(index, { minYears: undefined })}>×</button></label>
-          : <button className="text-button years-toggle" aria-label={`Set years minimum for criterion ${index + 1}`} onClick={() => change(index, { minYears: 1 })}>+ Years</button>}</div>
+          : !/\b(?:language|german|english|french|spanish|fluency|proficiency|[abc][12])\b/i.test(criterion.label) && <details className="criterion-options"><summary aria-label={`Options for criterion ${index + 1}`}><Ellipsis size={15}/></summary><button className="button" onClick={() => change(index, { minYears: 1 })}>Add minimum years</button></details>}</div>
       <div className={'priority-select priority-' + priorities.indexOf(criterion.priority)}><Select label={`Priority ${index + 1}`} value={criterion.priority} options={optionsOf(priorities)} onChange={priority => change(index, { priority })}/></div>
       <button className="icon" aria-label={`Remove criterion ${index + 1}`} onClick={() => setCriteria(criteria.filter((_, position) => position !== index))}><Trash2 size={15}/></button>
     </div>)}

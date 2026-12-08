@@ -23,7 +23,7 @@ test('classification distinguishes essential, negotiable, unknown and optional e
   expect(classify({ ...base, evidence: { ...base.evidence, react: notMet, german: notMet } }, job.criteria)).toBe('Qualified');
 });
 
-test('compare across filters and correct candidate evidence without moving the candidate', async ({ page }) => {
+test('compare across filters and correct candidate evidence without moving the candidate', async ({ page }, info) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Review candidates' }).click();
   await page.getByRole('checkbox', { name: 'Select Theo Bennett' }).check();
@@ -39,8 +39,11 @@ test('compare across filters and correct candidate evidence without moving the c
   await page.getByRole('button', { name: /^Theo Bennett/ }).click();
   await expect(dialog.getByText(/comparable multi-role workflows/)).toBeVisible();
   await expect(dialog.getByText(/compare with direct experience in B2B SaaS/)).toBeVisible();
+  await expect(dialog.locator('.modal-body')).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: info.outputPath('surprise-overview.png') });
   await dialog.getByRole('button', { name: 'Shortlist candidate' }).click();
   await dialog.getByRole('button', { name: 'Evidence' }).click();
+  await page.screenshot({ path: info.outputPath('evidence.png') });
   await dialog.getByRole('button', { name: 'Correct B2B SaaS' }).click();
   await choose(page, 'Assessment state', 'Met');
   await dialog.getByLabel('Evidence', { exact: true }).fill('Fictional example dated and reviewed by the recruiter.');
@@ -69,6 +72,7 @@ test('pipeline handles pointer drag, keyboard menu movement, undo and custom sta
   await expect(screening.getByRole('button', { name: 'Maya Chen', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(shortlisted.getByRole('button', { name: 'Maya Chen', exact: true })).toBeVisible();
+  await shortlisted.getByLabel('Actions for Maya Chen', { exact: true }).click();
   const move = shortlisted.getByRole('combobox', { name: 'Move Maya Chen' });
   await move.focus();
   await page.keyboard.press('ArrowDown');
@@ -87,6 +91,7 @@ test('pipeline handles pointer drag, keyboard menu movement, undo and custom sta
   await stage.press('Enter');
   await expect(page.getByLabel('Stage name: Portfolio screen')).toBeVisible();
   await page.keyboard.press('Escape');
+  await screening.getByLabel('Actions for Maya Chen', { exact: true }).click();
   await choose(page, 'Move Maya Chen', 'Portfolio screen');
   await page.getByRole('button', { name: 'Manage stages' }).click();
   await page.getByLabel('Stage name: Portfolio screen').locator('..').getByRole('button', { name: 'Remove' }).click();
@@ -98,7 +103,7 @@ test('pipeline handles pointer drag, keyboard menu movement, undo and custom sta
   await expect(page.getByRole('button', { name: /^Maya Chen/ })).not.toContainText('Portfolio screen');
 });
 
-test('interview capacity, reserves and shared pipeline', async ({ page }) => {
+test('interview capacity, reserves and shared pipeline', async ({ page }, info) => {
   await page.goto('/');
   await roleNav(page).getByRole('button', { name: 'Interviews' }).click();
   await page.getByLabel('Maximum interviews').fill('1');
@@ -109,8 +114,10 @@ test('interview capacity, reserves and shared pipeline', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Allocate interview' })).toBeDisabled();
   await page.getByRole('button', { name: 'Add to reserves' }).click();
   await expect(page.getByRole('button', { name: 'Maya Chen', exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('interviews.png') });
   await roleNav(page).getByRole('button', { name: 'Hiring Pipeline' }).click();
   await expect(page.getByRole('region', { name: 'Interview 1', exact: true }).getByRole('button', { name: 'Theo Bennett', exact: true })).toBeVisible();
+  await page.getByLabel('Actions for Theo Bennett', { exact: true }).click();
   await choose(page, 'Move Theo Bennett', 'Screening');
   await roleNav(page).getByRole('button', { name: 'Interviews' }).click();
   await expect(page.getByText('No interviews allocated')).toBeVisible();
@@ -128,7 +135,6 @@ test('PDF text extraction, canvas preview, duplicates, failures and persisted fi
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Rowan Vale' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Evidence' }).click();
-  await dialog.getByText('Figma', { exact: true }).click();
   await expect(dialog.getByText('Designed checkout prototypes and component variants.')).toBeVisible();
   await dialog.getByRole('button', { name: 'CV' }).click();
   await expect(dialog.getByText('Page 1 of 1')).toBeVisible();
@@ -143,7 +149,7 @@ test('PDF text extraction, canvas preview, duplicates, failures and persisted fi
   await page.reload();
   await roleNav(page).getByRole('button', { name: 'Applications' }).click();
   await expect(page.getByText('7 / 7 processed')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(1);
 });
 
 test('mobile board and reduced-motion review', async ({ page }, info) => {

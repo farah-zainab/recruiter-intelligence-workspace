@@ -159,3 +159,7 @@ The sidebar and breadcrumbs provide workspace and role navigation. Classificatio
 ## Pass 02 refinement
 
 Medium-weight headings and candidate names, softened borders, charcoal actions, and small semantic dots preserve the hierarchy. Shared comboboxes use a focused trigger and a listbox with a selected option, arrow navigation and Escape dismissal. Data tables use abbreviated role criteria with focus tooltips. Narrow views expose expandable evidence and full-screen candidate inspection. The board keeps one horizontal scroll region with 268px columns, lightly tinted stage surfaces and separately colored candidate badges.
+
+## Pass 03 refinements
+
+Give Surprise one faint lavender surface sourced from the candidate's actual transferable evidence. Keep counts next to segmented criteria indicators. Evidence disclosure uses a shared indicator column, left-aligned criteria and end-aligned status. Card and interview actions are exposed through compact contextual disclosures with visible focus. Use separate neutral attempt progress and green confirmed extraction progress.

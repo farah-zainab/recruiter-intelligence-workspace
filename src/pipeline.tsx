@@ -3,7 +3,7 @@ import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCenter, 
 import type { CollisionDetection, DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ChevronDown, ChevronUp, GripVertical, Plus, Undo2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Ellipsis, GripVertical, Plus, Star, Undo2 } from 'lucide-react';
 import { classify, outcomes } from './domain';
 import type { Candidate, Job, PipelineStage } from './domain';
 import { Dialog, Header, PoolLabel } from './ui';
@@ -33,11 +33,24 @@ function Card({ candidate, job, open, selected, toggle, move, prioritize }: {
     style={{ transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? .35 : 1 }}>
     <div className="card-title"><button className="icon drag-handle" ref={sortable.setActivatorNodeRef} {...sortable.attributes} {...sortable.listeners} aria-label={`Drag ${candidate.name}`}><GripVertical size={15}/></button>
       <button className="candidate-name" onClick={open}><strong>{candidate.name}</strong></button>
-      <input type="checkbox" checked={selected} onChange={toggle} aria-label={`Select ${candidate.name}`}/></div>
-    <p>{candidate.title} · {candidate.years || '—'} years</p>
+      {candidate.priority && <Star size={13} className="card-priority" aria-label="Priority candidate" role="img"/>}
+      <details className="card-menu" onKeyDown={event => {
+        if (event.key === 'Escape' && event.currentTarget.open) {
+          event.stopPropagation();
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector('summary')?.focus();
+        }
+      }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
+        <summary className="icon" aria-label={`Actions for ${candidate.name}`}><Ellipsis size={16}/></summary>
+        <div className="card-menu-items">
+          <button className="button" onClick={open}>Review candidate</button>
+          <button className="button" aria-pressed={!!candidate.priority} onClick={prioritize}>{candidate.priority ? 'Remove priority' : 'Prioritize'}</button>
+          <label><input type="checkbox" checked={selected} onChange={toggle} aria-label={`Select ${candidate.name}`}/> Select candidate</label>
+          <MoveSelect job={job} name={`Move ${candidate.name}`} onMove={move}/>
+        </div>
+      </details></div>
+    <p>{candidate.title}{candidate.years ? ` · ${candidate.years} years` : ''}</p>
     <PoolLabel pool={classify(candidate, job.criteria)}/>
-    <div className="card-actions"><MoveSelect job={job} name={`Move ${candidate.name}`} onMove={move}/>
-      <button className="button" aria-pressed={!!candidate.priority} onClick={prioritize}>{candidate.priority ? 'Priority' : 'Prioritize'}</button></div>
   </article>;
 }
 
@@ -51,6 +64,7 @@ function Column({ stage, count, children, collapse }: { stage: PipelineStage; co
 
 export function Pipeline({ job, update, open }: { job: Job; update: UpdateJob; open: (id: string) => void }) {
   const columns = pipelineFor(job);
+  const hired = job.candidates.filter(candidate => candidate.stage === 'Hired').length;
   const [picked, setPicked] = useState<string[]>([]);
   const [dragged, setDragged] = useState<string>();
   const [undo, setUndo] = useState<Job>();
@@ -98,6 +112,7 @@ export function Pipeline({ job, update, open }: { job: Job; update: UpdateJob; o
       prioritize={() => mutate(current => ({ ...current, candidates: current.candidates.map(item => item.id === candidate.id ? { ...item, priority: !item.priority } : item) }), 'Priority updated.')}/>;
   }
   return <><Header title="Hiring Pipeline" description="Move candidates through recruiter-managed stages." actions={<>
+    <div className="board-target"><span>{hired} / {job.positions} hired</span><progress aria-label="Pipeline hiring target" value={Math.min(hired, job.positions)} max={job.positions}/></div>
     <button className="button" disabled={!undo} onClick={() => { if (undo) update(current => {
       const previous = new Map(undo.candidates.map(item => [item.id, item]));
       const ordered = new Map(current.candidates.map(item => [item.id, item]));

@@ -9,3 +9,4 @@
 - Keep uploaded CVs, extracted text, corrections, applicant files and interview plans local to the browser. Label sample-field assessment as simulated. Never infer missing or protected attributes.
 - Preserve stable stage IDs across renames and reordering. Keep classification separate from placement and capacity. Require recruiter action for movement, corrections and allocations.
 - Keep the approved Pass 01 layout. Use shared keyboard-operable controls and compare both desktop and mobile browser output for changes to core workflows.
+- Keep PDF.js and its worker on the same legacy version. Preserve the reader-based text extraction compatibility regression and the distinction between completed attempts and successful extractions.

@@ -23,3 +23,12 @@
 - Extended the Playwright suite for Pass 02 while keeping the Pass 01 workflow assertions. Native Safari, frame-rate profiling and formal accessibility conformance remain review items.
 - [Desktop overview](screenshots/overview-desktop.jpg), [desktop candidates](screenshots/candidates-desktop.jpg), [desktop pipeline](screenshots/pipeline-desktop.jpg), [mobile candidate drawer](screenshots/candidate-mobile.jpg) and [mobile pipeline](screenshots/pipeline-mobile.jpg).
 - Verified with TypeScript, ESLint, a Vite production build, and all 14 Playwright checks in Chromium and Linux WebKit. Reviewed responsive screenshots at 1440, 768 and 390 CSS pixels.
+
+## Pass 03 release refinements
+
+- Reproduced a Pass 02 failure when the native ReadableStream async iterator was absent. PDF.js 5.7.284's legacy getTextContent helper still used async iteration. Consume its actual worker text stream through a reader instead. Read uploads with FileReader and validate byte signatures without Blob.text. The deployed owner session and exact Safari build were unavailable for inspection.
+- Show completed attempts and successful extractions independently. Add individual and batch retry, explanatory failures, and explicit local document deletion. Retry keeps existing candidate records and recruitment decisions.
+- Refine candidate evidence alignment and disclosure. Add a candidate-specific Surprise insight, criteria distribution counts, a comparison difference filter, and sticky comparison headers.
+- Move pipeline card actions into contextual disclosures while retaining the existing drag sensors, drop behavior and undo. Add a compact hiring target. Add interview capacity and planned-time surfaces, duration presets and compact candidate rows.
+- [Surprise overview](screenshots/pass03/surprise-overview.jpg), [Evidence](screenshots/pass03/evidence.jpg), [Interview planning](screenshots/pass03/interviews.jpg), [desktop pipeline](screenshots/pass03/pipeline.jpg), and [mobile pipeline](screenshots/pass03/mobile-board.jpg).
+- Final checks passed: TypeScript, ESLint, production build, and all 21 Playwright tests in Chromium and Linux WebKit. Reviewed responsive screenshots at 1440, 768 and 390 CSS pixels. Native macOS Safari remains a separate verification step.

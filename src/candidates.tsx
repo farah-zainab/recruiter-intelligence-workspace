@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, Circle, FileText, Minus, Search, Star, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, FileText, Minus, Search, Star, X } from 'lucide-react';
 import { classify, evidenceFor, pools, poolCounts, poolDetails, states } from './domain';
 import type { Candidate, Criterion, Evidence, EvidenceState, Job, Pool } from './domain';
 import { Dialog, Empty, Header, PoolGuide, PoolLabel } from './ui';
@@ -11,6 +11,7 @@ import type { UpdateJob } from './workflow';
 
 const indicators = [Check, Minus, Circle, X];
 const PAGE_SIZE = 12;
+const criterionLabels: Record<string, string> = { experience: 'Experience', systems: 'Design systems' };
 
 function EvidenceIcon({ state, label }: { state: EvidenceState; label: string }) {
   const index = states.indexOf(state);
@@ -33,7 +34,7 @@ export function CandidateTable({ rows, job, open, select, selected }: {
     <th scope="col">Candidate</th><th scope="col" className="experience-col">Experience</th><th scope="col">Classification</th>
     {criteria.map(criterion => <th scope="col" className="evidence-col criterion-col" key={criterion.id}>
       <span className="criterion-abbr" tabIndex={0} aria-label={criterion.label} title={criterion.label}>
-        {criterion.label.length <= 8 ? criterion.label : criterion.label.split(/\s+/).slice(0, 4).map(word => word[0]).join('').toUpperCase()}
+        {criterionLabels[criterion.id] ?? criterion.label}
         <span className="criterion-tooltip" aria-hidden="true">{criterion.label}</span>
       </span></th>)}<th scope="col" className="arrow-col"><span className="sr-only">Details</span></th>
   </tr></thead><tbody>
@@ -106,11 +107,16 @@ export function CandidateScreen({ job, pool, changePool, open, shortlist }: {
 }
 
 function Comparison({ job, candidates, close }: { job: Job; candidates: Candidate[]; close: () => void }) {
+  const [differences, setDifferences] = useState(false);
+  const criteria = job.criteria.filter(criterion => !differences ||
+    new Set(candidates.map(candidate => evidenceFor(candidate, criterion).state)).size > 1);
   return <Dialog title="Compare candidates" onClose={close} wide><div className="modal-content comparison">
-    <table><thead><tr><th scope="col">Criterion</th>{candidates.map(candidate => <th scope="col" key={candidate.id}>{candidate.name}<small>{stageLabel(job, candidate.stage)}</small></th>)}</tr></thead>
-      <tbody>{job.criteria.map(criterion => <tr key={criterion.id}><th scope="row">{criterion.label}<small>{criterion.priority}</small></th>
+    <label className="comparison-filter"><input type="checkbox" checked={differences} onChange={event => setDifferences(event.target.checked)}/> Show differences only</label>
+    <div className="comparison-scroll"><table><thead><tr><th scope="col">Criterion</th>{candidates.map(candidate => <th scope="col" key={candidate.id}>{candidate.name}<small>{candidate.years ? `${candidate.years} years · ` : ''}{stageLabel(job, candidate.stage)}</small><PoolLabel pool={classify(candidate, job.criteria)}/></th>)}</tr></thead>
+      <tbody>{criteria.map(criterion => <tr key={criterion.id}><th scope="row">{criterion.label}<small>{criterion.priority}</small></th>
         {candidates.map(candidate => { const evidence = evidenceFor(candidate, criterion); return <td key={candidate.id}><EvidenceIcon state={evidence.state} label={criterion.label}/><span>{evidence.state}</span><small>{evidence.excerpt}</small></td>; })}</tr>)}</tbody>
-    </table>
+    </table></div>
+    {!criteria.length && <p className="muted">{differences ? 'No differences in assessment status.' : 'No criteria set for this role.'}</p>}
   </div></Dialog>;
 }
 
@@ -118,16 +124,19 @@ function EvidenceRow({ candidate, criterion, correct }: {
   candidate: Candidate; criterion: Criterion; correct: (criterion: Criterion, after: Evidence, reason: string) => void;
 }) {
   const evidence = evidenceFor(candidate, criterion);
-  const [expanded, setExpanded] = useState(!!evidence.equivalent || evidence.state === 'Not met');
+  const [expanded, setExpanded] = useState(evidence.state === 'Partially evidenced' || evidence.state !== 'Met' && ['Essential', 'Negotiable'].includes(criterion.priority));
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(evidence);
   const [reason, setReason] = useState('');
-  return <details className="evidence-row" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary><span><strong>{criterion.label}</strong><small>{criterion.priority}</small></span><span className="evidence-status"><EvidenceIcon state={evidence.state} label={criterion.label}/>{evidence.state}</span></summary>
-    <div><p>{evidence.excerpt}</p>{evidence.equivalent && <p>Transferable evidence: {evidence.equivalent}</p>}
-      <p className="muted">{evidence.state !== 'Unknown' && evidence.source}{evidence.reference && ` · ${evidence.reference}`}</p>
-      {!editing ? <button className="button" onClick={() => { setDraft(evidence); setReason(''); setEditing(true); }}>Correct {criterion.label}</button>
-        : <form className="evidence-form" onSubmit={event => { event.preventDefault(); if (!draft.excerpt.trim() || !reason.trim()) return; correct(criterion, draft, reason.trim()); setEditing(false); }}>
+  return <details className={`evidence-row ${evidence.state === 'Met' ? '' : 'evidence-attention'}`} open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary><ChevronDown size={14} className="evidence-chevron" aria-hidden="true"/><span><strong>{criterion.label}</strong><small>{criterion.priority}</small></span><span className="evidence-status"><EvidenceIcon state={evidence.state} label={criterion.label}/>{evidence.state}</span></summary>
+    <div className="evidence-body"><dl className="evidence-fields">
+      <div><dt>{evidence.state === 'Unknown' || evidence.state === 'Not met' ? 'Evidence gap' : 'Available evidence'}</dt><dd>{evidence.excerpt}</dd></div>
+      {evidence.equivalent && <div><dt>Transferable capability</dt><dd>{evidence.equivalent}</dd></div>}
+      {evidence.state !== 'Unknown' && <div><dt>Source</dt><dd>{evidence.source}{evidence.reference && ` · ${evidence.reference}`}</dd></div>}
+    </dl>
+      {!editing ? <button className="text-button evidence-correct" onClick={() => { setDraft(evidence); setReason(''); setEditing(true); }}>Correct {criterion.label}</button>
+        : <form className="evidence-form" aria-label="Recruiter correction" onSubmit={event => { event.preventDefault(); if (!draft.excerpt.trim() || !reason.trim()) return; correct(criterion, draft, reason.trim()); setEditing(false); }}>
           <div className="workflow-row"><Select label="Assessment state" value={draft.state} options={optionsOf(states)} onChange={state => setDraft({ ...draft, state })}/>
             <Select label="Evidence source" value={draft.source} options={optionsOf(['Claimed', 'Documented', 'Independently verified'] as const)} onChange={source => setDraft({ ...draft, source })}/></div>
           <label>Evidence<input value={draft.excerpt} onChange={event => setDraft({ ...draft, excerpt: event.target.value })} required/></label>
@@ -160,17 +169,37 @@ export function CandidateDetail({ candidate, job, close, shortlist, update }: { 
     <div className="tabs drawer-tabs" aria-label="Candidate detail section">{(['Overview','Evidence','CV'] as const).map(item => <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>{item}</button>)}</div>
     <div className="modal-content drawer-content">
       {tab === 'Overview' && <>
-        <div className="detail-pool"><PoolLabel pool={pool}/><p>{poolDetails[pool]}</p></div>
-        <h3>Criteria at a glance</h3><div className="detail-criteria">{records.map(({ criterion, evidence }) => <span key={criterion.id}><EvidenceIcon label={criterion.label} state={evidence.state}/>{criterion.label}</span>)}</div>
-        {!!strengths.length && <section className="detail-section"><h3>Strengths in the available evidence</h3><ul>{strengths.map(({ criterion, evidence }) => <li key={criterion.id}><strong>{criterion.label}</strong> · {evidence.excerpt} <small>({evidence.source})</small></li>)}</ul></section>}
-        {!!gaps.length && <section className="detail-section"><h3>Gaps and follow-up</h3><ul>{gaps.map(({ criterion, evidence }) => <li key={criterion.id}>
-          <strong>{criterion.label}</strong> · {evidence.state}. {evidence.excerpt}
-          {evidence.equivalent && <p><strong>Transferable capability:</strong> {evidence.equivalent}</p>}
-          <p><strong>Clarify:</strong> {evidence.equivalent ? `How did the documented work compare with direct experience in ${criterion.label}?`
-            : `What example or material can confirm ${criterion.label}${criterion.minYears !== undefined ? ` over at least ${criterion.minYears} years` : ''}?`}</p>
-        </li>)}</ul></section>}
-        <h3>Recruitment stage</h3><p>{candidate.stage ? stageLabel(job, candidate.stage) : 'Awaiting recruiter review'}</p>
-        <button className="button" onClick={() => setTab('CV')}>{document ? 'Open original CV' : 'View synthetic CV'}</button>
+        <div className={`detail-pool ${pool === 'Surprise' ? 'surprise-insight' : ''}`}><PoolLabel pool={pool}/>
+          {pool === 'Surprise'
+            ? gaps.filter(({ evidence }) => evidence.equivalent).map(({ criterion, evidence }) => <p key={criterion.id}>
+              <strong>{criterion.label}</strong> {evidence.state === 'Not met' ? 'is not met by the documented experience.' : 'is only partly supported by the available evidence.'} {evidence.equivalent}
+            </p>)
+            : <p>{pool === 'Qualified' && strengths.length ? `Evidence supports ${strengths.filter(item => ['Essential', 'Negotiable'].includes(item.criterion.priority)).map(item => item.criterion.label).join(', ')}.` : gaps.length
+              ? `${gaps[0].criterion.label}: ${gaps[0].evidence.excerpt}` : poolDetails[pool]}</p>}
+        </div>
+        <section className="detail-section" aria-label="Criteria distribution"><h3>Criteria at a glance</h3>
+          <div className="criteria-segments" aria-hidden="true">{states.map((state, index) => {
+            const count = records.filter(record => record.evidence.state === state).length;
+            return count > 0 && <span key={state} className={'evidence-' + index} style={{ flex: count }}/>;
+          })}</div>
+          <div className="detail-criteria">{states.map((state, index) => <span key={state}><i className={'evidence-' + index}/>{records.filter(record => record.evidence.state === state).length} {state.toLowerCase()}</span>)}</div>
+        </section>
+        {!!strengths.length && <section className="detail-section"><h3>Relevant strengths</h3><div className="evidence-overview-list">
+          {strengths.map(({ criterion, evidence }) => <details key={criterion.id}><summary><ChevronRight size={13}/>{criterion.label}<small>{evidence.source}</small></summary><p>{evidence.excerpt}</p></details>)}
+        </div></section>}
+        {!!gaps.length && <section className="detail-section"><h3>Requirement gaps</h3><div className="evidence-overview-list">
+          {gaps.map(({ criterion, evidence }) => <details key={criterion.id}><summary><ChevronRight size={13}/>{criterion.label}<small>{evidence.state}</small></summary><p>{evidence.excerpt}</p></details>)}
+        </div></section>}
+        {!!gaps.length && <section className="detail-section follow-up"><h3>Suggested follow-up</h3>
+          <p>{gaps[0].evidence.equivalent ? `How did the documented work compare with direct experience in ${gaps[0].criterion.label}?`
+            : `What example or material can confirm ${gaps[0].criterion.label}${gaps[0].criterion.minYears !== undefined ? ` over at least ${gaps[0].criterion.minYears} years` : ''}?`}</p>
+          {gaps.length > 1 && <details><summary>More follow-up questions</summary>
+            {gaps.slice(1).map(({ criterion }) => <p key={criterion.id}>What evidence can confirm {criterion.label}?</p>)}
+          </details>}
+        </section>}
+        <div className="drawer-stage"><div><h3>Recruitment stage</h3><p>{candidate.stage ? stageLabel(job, candidate.stage) : 'Awaiting recruiter review'}</p></div>
+          <button className="text-button" onClick={() => setTab('CV')}>{document ? 'Open original CV' : 'View synthetic CV'}</button>
+        </div>
       </>}
       {tab === 'Evidence' && <><p className="note">Source labels distinguish claims, documented use and recruiter-recorded verification.</p>
         {records.map(({ criterion }) => <EvidenceRow key={criterion.id} candidate={candidate} criterion={criterion} correct={correct}/>)}</>}

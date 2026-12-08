@@ -6,11 +6,42 @@ import { sampleCvs } from './fictionalCv';
 import { log } from './workflow';
 import type { UpdateJob } from './workflow';
 
+const maxFileBytes = 12 * 1024 * 1024;
+
+function readPdfBytes(file: File): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => reader.result instanceof ArrayBuffer ? resolve(reader.result) : reject(new Error('File data is unavailable.'));
+    reader.onerror = () => reject(reader.error);
+    reader.onabort = () => reject(new Error('File reading was interrupted.'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function hasPdfHeader(bytes: ArrayBuffer) {
+  return new TextDecoder().decode(new Uint8Array(bytes, 0, Math.min(1024, bytes.byteLength))).includes('%PDF-');
+}
+
+function sameBytes(first: ArrayBuffer, second: ArrayBuffer) {
+  if (first.byteLength !== second.byteLength) return false;
+  const expected = new Uint8Array(second);
+  return new Uint8Array(first).every((byte, index) => byte === expected[index]);
+}
+
+function failureMessage(error: unknown) {
+  if (!(error instanceof Error)) return 'PDF processing failed. Retry or export the document as a new PDF.';
+  if (error.name === 'PasswordException') return 'This PDF is password-protected. Upload an unlocked copy.';
+  if (error.name === 'InvalidPDFException') return 'This PDF could not be read. Export it as a new PDF and upload again.';
+  if (error instanceof TypeError || /worker|module/i.test(error.message)) return 'The local PDF reader did not start or complete. Reload the page and retry in an up-to-date browser.';
+  return error.message || 'PDF processing failed. Retry or export the document as a new PDF.';
+}
+
 function replaceApplication(job: Job, id: string, patch: Partial<Application>): Job {
   return { ...job, applications: job.applications?.map(item => item.id === id ? { ...item, ...patch } : item) };
 }
 
 async function hashFile(bytes: ArrayBuffer) {
+  if (typeof crypto.subtle?.digest !== 'function') return undefined;
   const hash = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -39,18 +70,17 @@ function candidateFromPdf(id: string, name: string, pages: { index: number; text
 
 export async function processApplication(application: Application, update: UpdateJob, allowDuplicate = false) {
   const { id, file, name } = application;
-  const blob = new Blob([file], { type: 'application/pdf' });
   update(job => replaceApplication(job, id, { status: 'Processing', detail: 'Extracting PDF text…' }));
   try {
-    if (!/\.pdf$/i.test(name) || await blob.slice(0, 5).text() !== '%PDF-') throw new Error('Choose a valid PDF file.');
-    if (file.byteLength > 12 * 1024 * 1024) throw new Error('PDF exceeds the 12 MB limit.');
+    if (!/\.pdf$/i.test(name) || !hasPdfHeader(file)) throw new Error('Choose a valid PDF file.');
+    if (file.byteLength > maxFileBytes) throw new Error('PDF exceeds the 12 MB limit.');
     const hash = await hashFile(file);
     const { extractPdf } = await import('./pdf');
-    const pages = await extractPdf(blob);
+    const pages = await extractPdf(file);
     update(job => {
       if (!job.applications?.some(item => item.id === id)) return job;
-      const duplicate = job.applications?.find(item => item.id !== id && item.hash === hash && !!item.candidateId);
-      if (!allowDuplicate && duplicate) return replaceApplication(job, id, { hash, status: 'Duplicate', duplicateOf: duplicate.id, detail: `Matches ${duplicate.name}` });
+      const duplicate = job.applications?.find(item => item.id !== id && !!item.candidateId && (hash && item.hash ? item.hash === hash : sameBytes(item.file, file)));
+      if (!allowDuplicate && !application.candidateId && duplicate) return replaceApplication(job, id, { hash, status: 'Duplicate', duplicateOf: duplicate.id, detail: `Matches ${duplicate.name}` });
       const hasText = pages.length > 0;
       const candidateId = application.candidateId ?? 'pdf-' + id;
       const result = replaceApplication(job, id, { hash, extracted: pages, status: hasText ? 'Ready' : 'Needs review', candidateId,
@@ -59,7 +89,7 @@ export async function processApplication(application: Application, update: Updat
       return log({ ...result, candidates: [...result.candidates, candidateFromPdf(candidateId, name, pages, job)] }, `Reviewed local application ${name}`);
     });
   } catch (error) {
-    update(job => replaceApplication(job, id, { status: 'Failed', detail: error instanceof Error ? error.message : 'PDF processing failed.' }));
+    update(job => replaceApplication(job, id, { status: 'Failed', detail: failureMessage(error) }));
   }
 }
 
@@ -113,20 +143,46 @@ export function Applications({ job, update, open }: { job: Job; update: UpdateJo
   const input = useRef<HTMLInputElement>(null);
   const [view, setView] = useState<string>();
   const [over, setOver] = useState(false);
+  const [removing, setRemoving] = useState<Application>();
+  const running = useRef(new Set<string>());
   const applications = job.applications ?? [];
   const completed = applications.filter(item => item.status !== 'Queued' && item.status !== 'Processing').length;
+  const successful = applications.filter(item => item.status === 'Ready').length;
+  const failed = applications.filter(item => item.status === 'Failed' && item.file.byteLength > 0);
+  async function run(item: Application, allowDuplicate = false) {
+    if (running.current.has(item.id)) return;
+    running.current.add(item.id);
+    try { await processApplication(item, update, allowDuplicate); }
+    finally { running.current.delete(item.id); }
+  }
+  function remove(item: Application) {
+    update(current => {
+      const candidateId = item.candidateId;
+      return log({ ...current,
+        applications: current.applications?.filter(entry => entry.id !== item.id),
+        candidates: current.candidates.filter(candidate => candidate.id !== candidateId),
+        activity: current.activity?.filter(entry => !entry.label.includes(item.name)
+          && !current.candidates.some(candidate => candidate.id === candidateId && entry.label.includes(candidate.name))),
+        interviews: Object.fromEntries(Object.entries(current.interviews ?? {}).map(([round, plan]) => [round, {
+          ...plan, allocated: plan.allocated.filter(id => id !== candidateId), reserves: plan.reserves.filter(id => id !== candidateId),
+        }])),
+      }, 'Removed a local application');
+    });
+    if (view === item.id) setView(undefined);
+    setRemoving(undefined);
+  }
   async function add(files: File[]) {
     const queued: Application[] = await Promise.all(files.map(async file => {
       const id = crypto.randomUUID();
-      if (file.size > 12 * 1024 * 1024) return { id, name: file.name, file: new ArrayBuffer(0), status: 'Failed', detail: 'PDF exceeds the 12 MB limit. Choose a smaller file.' };
+      if (file.size > maxFileBytes) return { id, name: file.name, file: new ArrayBuffer(0), status: 'Failed', detail: 'PDF exceeds the 12 MB limit. Choose a smaller file.' };
       try {
-        return { id, name: file.name, file: await file.arrayBuffer(), status: 'Queued' };
+        return { id, name: file.name, file: await readPdfBytes(file), status: 'Queued' };
       } catch {
         return { id, name: file.name, file: new ArrayBuffer(0), status: 'Failed', detail: 'The file could not be read. Choose it again.' };
       }
     }));
     update(current => ({ ...current, applications: [...(current.applications ?? []), ...queued] }));
-    for (const item of queued) if (item.status === 'Queued') await processApplication(item, update);
+    for (const item of queued) if (item.status === 'Queued') await run(item);
   }
   const document = applications.find(item => item.id === view);
   return <><Header title="Applications" description="Extract CV text locally and review each application as it finishes." actions={<button className="button" onClick={() => void add(sampleCvs())}>Import fictional samples</button>}/>
@@ -137,21 +193,30 @@ export function Applications({ job, update, open }: { job: Job; update: UpdateJo
       <button className="button primary" onClick={() => input.current?.click()}>Choose PDFs</button>
     </div>
     <section className="overview-section"><div className="section-head"><div><h2>Processing queue</h2><p>PDF extraction is real. Assessment is limited to labeled fictional sample fields and manual review.</p></div>
-      {!!applications.length && <span role="status">{completed} / {applications.length} processed</span>}</div>
-      {!!applications.length && <progress aria-label="PDF processing progress" value={completed} max={applications.length}/>}
+      {!!applications.length && <span role="status" className="processing-counts"><span>{completed} / {applications.length} processed</span><strong>{successful} extracted</strong></span>}</div>
+      {!!applications.length && <div className="processing-progress">
+        <progress aria-label="PDF processing progress" value={completed} max={applications.length}/>
+        <progress aria-label="Successful PDF extractions" value={successful} max={applications.length}/>
+        {!!failed.length && <button className="button" onClick={() => void (async () => { for (const item of failed) await run(item); })()}>Retry failed</button>}
+      </div>}
       <div className="panel workflow-panel">
         {!applications.length && <Empty title="No uploaded applications" detail="Choose a PDF or import the fictional samples to try the workflow."/>}
         {applications.map(item => <article className="workflow-row application-row" key={item.id}>
-          <div className="file-name"><FileText size={16}/><div><strong>{item.name}</strong><p>{item.status}{item.detail && ` · ${item.detail}`}</p></div></div>
+          <div className="file-name"><FileText size={16}/><div><strong>{item.name}</strong><p className={`processing-state status-${item.status.toLowerCase().replaceAll(' ', '-')}`}>{item.status}{item.detail && ` · ${item.detail}`}</p></div></div>
           <div className="actions">
             {item.file.byteLength > 0 && item.status !== 'Queued' && item.status !== 'Processing' && <button className="button" onClick={() => setView(item.id)}>Original PDF</button>}
             {item.candidateId && <button className="button" onClick={() => open(item.candidateId!)}>Review candidate</button>}
-            {(item.status === 'Failed' && item.file.byteLength > 0 || item.status === 'Queued' && item.detail) && <button className="button" onClick={() => void processApplication(item, update)}>Retry</button>}
-            {item.status === 'Duplicate' && <button className="button" onClick={() => void processApplication(item, update, true)}>Import anyway</button>}
+            {(item.status === 'Failed' && item.file.byteLength > 0 || item.status === 'Queued' && item.detail) && <button className="button" onClick={() => void run(item)}>Retry</button>}
+            {item.status === 'Duplicate' && <button className="button" onClick={() => void run(item, true)}>Import anyway</button>}
+            <button className="text-button" aria-label={`Remove ${item.name}`} onClick={() => setRemoving(item)}>Remove</button>
           </div>
         </article>)}
       </div>
     </section>
+    {removing && <Dialog title="Remove this application?" onClose={() => setRemoving(undefined)}><div className="modal-content">
+      <p>{removing.candidateId ? 'This removes the original PDF, extracted text and the linked candidate’s local record, including their recruitment decisions and interview allocations.' : 'This removes the original file and its processing record from this browser.'}</p>
+      <div className="actions"><button className="button" onClick={() => setRemoving(undefined)}>Cancel</button><button className="button primary" onClick={() => remove(removing)}>Remove application</button></div>
+    </div></Dialog>}
     {document && <Dialog title={document.name} onClose={() => setView(undefined)}><div className="modal-content"><PdfView application={document}/></div></Dialog>}
   </>;
 }
