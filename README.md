@@ -37,3 +37,16 @@ Run `npm run build` before `npm test`. To use an existing Linux Chromium install
 ### PDF retries and removal
 
 Failed documents with retained bytes can be retried individually or in a batch. Removing a local application requires confirmation and deletes the original, extracted text and linked candidate data, including that record's allocations and decisions. Other candidates and their decisions stay in place. The compatibility suite includes a two-page fictional PDF made with ReportLab and checks extraction without stream async iteration or Blob convenience readers.
+
+## Design system
+
+Open `/design-system` after running `npm ci` and `npm run dev`. The foundations read computed values from `src/board/tokens.css`. Palette values are defined once and mapped to stage and classification roles by `src/board/board.css`. App neutrals supply the existing text and border values.
+
+`src/board/components.tsx` contains `CandidateCard` and `StageBadge`. The pipeline passes classification labels, sorting controls and existing recruitment callbacks into the card. The documentation and playground reuse those components and the existing `PoolLabel` and pipeline. The playground holds its fictional job in React state. Its reset and token example have no connection to saved workspace data.
+
+- Add or rename a custom stage through **Manage stages**. Keep the stage ID stable so moves and interview allocations continue to reference the same stage. Custom stages use an existing stage palette slot.
+- When adding a state, name the interaction it represents, reuse or add a semantic token, and show it on the living page as a live example or a labeled illustration.
+- Use `npm run check:tokens` to scan the board and living page files listed in `scripts/check-tokens.mjs`. It checks hexadecimal literals in CSS declarations and styled JSX, including inline styles and arbitrary utility values. It skips token definitions, comments and other application areas. It does not evaluate colors computed at runtime or enforce spacing, contrast, or all CSS color syntaxes.
+- Run `npm run test:tokens` for a disposable failing and passing example. Run `npm run build` and `npm test` for production-build browser checks.
+
+For Netlify review after approval, use the existing Vite settings in `netlify.toml` (Node 22, `npm run build`, publish `dist`). The configuration rewrites direct requests for `/design-system` to the same application. Verify direct navigation and refresh on the resulting deploy.

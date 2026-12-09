@@ -10,3 +10,4 @@
 - Preserve stable stage IDs across renames and reordering. Keep classification separate from placement and capacity. Require recruiter action for movement, corrections and allocations.
 - Keep the approved Pass 01 layout. Use shared keyboard-operable controls and compare both desktop and mobile browser output for changes to core workflows.
 - Keep PDF.js and its worker on the same legacy version. Preserve the reader-based text extraction compatibility regression and the distinction between completed attempts and successful extractions.
+- When modifying candidate-board components, reuse existing semantic design tokens and shared components. Do not introduce hard-coded colors or duplicate interaction patterns. Run `npm run check:tokens` and relevant tests before considering the task complete.

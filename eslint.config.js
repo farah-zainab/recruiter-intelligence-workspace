@@ -7,6 +7,7 @@ export default ts.config(
   { ignores: ['dist', 'test-results', 'playwright-report', '.npm-cache'] },
   js.configs.recommended,
   ...ts.configs.recommended,
+  { files: ['scripts/*.mjs'], languageOptions: { globals: globals.node } },
   { files: ['**/*.{ts,tsx}'], languageOptions: { globals: { ...globals.browser, ...globals.node } },
     plugins: { 'react-hooks': hooks }, rules: hooks.configs.recommended.rules },
 );

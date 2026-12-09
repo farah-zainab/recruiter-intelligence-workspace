@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
-import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCenter, pointerWithin, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
+import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCenter, pointerWithin, useDndContext, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import type { CollisionDetection, DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ChevronDown, ChevronUp, Ellipsis, GripVertical, Plus, Star, Undo2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, GripVertical, Plus, Undo2 } from 'lucide-react';
 import { classify, outcomes } from './domain';
 import type { Candidate, Job, PipelineStage } from './domain';
-import { Dialog, Header, PoolLabel } from './ui';
+import { Dialog, Header } from './ui';
+import { CandidateCard, StageBadge } from './board/components';
+import './board/board.css';
 import { Select } from './select';
 import { log, moveCandidates, pipelineFor, stageLabel } from './workflow';
 import type { UpdateJob } from './workflow';
@@ -25,44 +27,30 @@ export function MoveSelect({ job, name, onMove }: { job: Job; name: string; onMo
   ]} onChange={value => { if (value) onMove(value === 'inbox' ? undefined : value); }}/>;
 }
 
-function Card({ candidate, job, open, selected, toggle, move, prioritize }: {
+function SortableCandidate({ candidate, job, open, selected, toggle, move, prioritize }: {
   candidate: Candidate; job: Job; open: () => void; selected: boolean; toggle: () => void; move: (stage?: string) => void; prioritize: () => void;
 }) {
   const sortable = useSortable({ id: candidate.id, data: { stage: candidate.stage }, transition: { duration: 280, easing: 'ease-out' } });
-  return <article ref={sortable.setNodeRef} className={`pipeline-card ${selected ? 'marked' : ''}`}
-    style={{ transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? .35 : 1 }}>
-    <div className="card-title"><button className="icon drag-handle" ref={sortable.setActivatorNodeRef} {...sortable.attributes} {...sortable.listeners} aria-label={`Drag ${candidate.name}`}><GripVertical size={15}/></button>
-      <button className="candidate-name" onClick={open}><strong>{candidate.name}</strong></button>
-      {candidate.priority && <Star size={13} className="card-priority" aria-label="Priority candidate" role="img"/>}
-      <details className="card-menu" onKeyDown={event => {
-        if (event.key === 'Escape' && event.currentTarget.open) {
-          event.stopPropagation();
-          event.currentTarget.open = false;
-          event.currentTarget.querySelector('summary')?.focus();
-        }
-      }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
-        <summary className="icon" aria-label={`Actions for ${candidate.name}`}><Ellipsis size={16}/></summary>
-        <div className="card-menu-items">
-          <button className="button" onClick={open}>Review candidate</button>
-          <button className="button" aria-pressed={!!candidate.priority} onClick={prioritize}>{candidate.priority ? 'Remove priority' : 'Prioritize'}</button>
-          <label><input type="checkbox" checked={selected} onChange={toggle} aria-label={`Select ${candidate.name}`}/> Select candidate</label>
-          <MoveSelect job={job} name={`Move ${candidate.name}`} onMove={move}/>
-        </div>
-      </details></div>
-    <p>{candidate.title}{candidate.years ? ` · ${candidate.years} years` : ''}</p>
-    <PoolLabel pool={classify(candidate, job.criteria)}/>
-  </article>;
+  return <CandidateCard candidate={candidate} pool={classify(candidate, job.criteria)} selected={selected}
+    dragging={sortable.isDragging} cardRef={sortable.setNodeRef}
+    style={{ transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition }}
+    dragHandle={<button className="icon drag-handle" ref={sortable.setActivatorNodeRef} {...sortable.attributes} {...sortable.listeners} aria-label={`Drag ${candidate.name}`}><GripVertical size={15}/></button>}
+    actions={{ open, toggleSelection: toggle, togglePriority: prioritize,
+      moveControl: <MoveSelect job={job} name={`Move ${candidate.name}`} onMove={move}/> }}
+  />;
 }
 
 function Column({ stage, count, children, collapse }: { stage: PipelineStage; count: number; children: React.ReactNode; collapse: () => void }) {
   const drop = useDroppable({ id: 'stage:' + stage.id, data: { stage: stage.id } });
-  return <section ref={drop.setNodeRef} aria-label={stage.label} className={`pipeline-column stage-${stage.color} ${drop.isOver ? 'drop-target' : ''} ${stage.collapsed ? 'column-collapsed' : ''}`}>
-    <header><span className="stage-dot"/><h2>{stage.label}</h2><span>{count}</span><button className="icon" aria-label={(stage.collapsed ? 'Expand ' : 'Collapse ') + stage.label} onClick={collapse}>{stage.collapsed ? <ChevronDown size={14}/> : <ChevronUp size={14}/>}</button></header>
+  const { over } = useDndContext();
+  const validTarget = drop.isOver || over?.data.current?.stage === stage.id;
+  return <section ref={drop.setNodeRef} aria-label={stage.label} className={`pipeline-column stage-${stage.color} ${validTarget ? 'drop-target' : ''} ${stage.collapsed ? 'column-collapsed' : ''}`}>
+    <header><h2><StageBadge stage={stage}/></h2><span>{count}</span><button className="icon" aria-label={(stage.collapsed ? 'Expand ' : 'Collapse ') + stage.label} onClick={collapse}>{stage.collapsed ? <ChevronDown size={14}/> : <ChevronUp size={14}/>}</button></header>
     {!stage.collapsed && <div className="column-cards">{children}</div>}
   </section>;
 }
 
-export function Pipeline({ job, update, open }: { job: Job; update: UpdateJob; open: (id: string) => void }) {
+export function Pipeline({ job, update, open, embedded = false }: { job: Job; update: UpdateJob; open: (id: string) => void; embedded?: boolean }) {
   const columns = pipelineFor(job);
   const hired = job.candidates.filter(candidate => candidate.stage === 'Hired').length;
   const [picked, setPicked] = useState<string[]>([]);
@@ -106,12 +94,12 @@ export function Pipeline({ job, update, open }: { job: Job; update: UpdateJob; o
   }
   const draggedCandidate = job.candidates.find(candidate => candidate.id === dragged);
   function card(candidate: Candidate) {
-    return <Card key={candidate.id} candidate={candidate} job={job} open={() => open(candidate.id)} selected={picked.includes(candidate.id)}
+    return <SortableCandidate key={candidate.id} candidate={candidate} job={job} open={() => open(candidate.id)} selected={picked.includes(candidate.id)}
       toggle={() => setPicked(picked.includes(candidate.id) ? picked.filter(id => id !== candidate.id) : [...picked, candidate.id])}
       move={stage => move([candidate.id], stage)}
       prioritize={() => mutate(current => ({ ...current, candidates: current.candidates.map(item => item.id === candidate.id ? { ...item, priority: !item.priority } : item) }), 'Priority updated.')}/>;
   }
-  return <><Header title="Hiring Pipeline" description="Move candidates through recruiter-managed stages." actions={<>
+  const actions = <>
     <div className="board-target"><span>{hired} / {job.positions} hired</span><progress aria-label="Pipeline hiring target" value={Math.min(hired, job.positions)} max={job.positions}/></div>
     <button className="button" disabled={!undo} onClick={() => { if (undo) update(current => {
       const previous = new Map(undo.candidates.map(item => [item.id, item]));
@@ -124,7 +112,9 @@ export function Pipeline({ job, update, open }: { job: Job; update: UpdateJob; o
         candidates: [...restored, ...current.candidates.filter(item => !previous.has(item.id))] }, 'Undid last pipeline change');
     }); setUndo(undefined); setPicked([]); setMessage('Last board change undone.'); }}><Undo2 size={15}/> Undo</button>
     <button className="button" onClick={() => setManage(true)}>Manage stages</button>
-  </>}/>
+  </>;
+  return <>{embedded ? <div className="actions embedded-pipeline-actions">{actions}</div>
+    : <Header title="Hiring Pipeline" description="Move candidates through recruiter-managed stages." actions={actions}/>}
     <div className="pipeline-toolbar">
       <Select label="Jump to stage" value="" options={[{ value: '', label: 'Jump to stage' }, ...columns.map(stage => ({ value: stage.id, label: stage.label }))]}
         onChange={value => { const index = columns.findIndex(stage => stage.id === value); const section = board.current?.children[index] as HTMLElement | undefined; section?.scrollIntoView({ block: 'nearest', inline: 'start' }); }}/>
@@ -142,7 +132,7 @@ export function Pipeline({ job, update, open }: { job: Job; update: UpdateJob; o
           </Column>;
         })}
       </div>
-      <DragOverlay dropAnimation={null}>{draggedCandidate && <div className="pipeline-card drag-overlay"><strong>{draggedCandidate.name}</strong><p>{draggedCandidate.title}</p></div>}</DragOverlay>
+      <DragOverlay dropAnimation={null}>{draggedCandidate && <CandidateCard candidate={draggedCandidate} pool={classify(draggedCandidate, job.criteria)} overlay/>}</DragOverlay>
     </DndContext>
     <details className="outcomes"><summary>Other outcomes</summary><Select label="Recruitment outcome" value={outcome} options={outcomes.map(value => ({ value, label: value }))} onChange={setOutcome}/>
       {job.candidates.filter(candidate => candidate.stage === outcome).map(candidate => <div key={candidate.id} className="workflow-row">

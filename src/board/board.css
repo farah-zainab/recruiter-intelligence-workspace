@@ -1,0 +1,83 @@
+.pool-0{--pool:var(--board-status-qualified);--semantic:var(--board-status-qualified-text)}
+.pool-1{--pool:var(--board-status-surprise);--semantic:var(--board-status-surprise-text)}
+.pool-2{--pool:var(--board-status-clarification);--semantic:var(--board-status-clarification-text)}
+.pool-3{--pool:var(--board-status-low-alignment);--semantic:var(--board-status-low-alignment-text)}
+.stage-0{--stage:var(--board-stage-shortlisted)}
+.stage-1{--stage:var(--board-stage-screening)}
+.stage-2{--stage:var(--board-stage-interview-1)}
+.stage-3{--stage:var(--board-stage-interview-2)}
+.stage-4{--stage:var(--board-stage-final)}
+.stage-5{--stage:var(--board-stage-offer)}
+.stage-6{--stage:var(--board-stage-hired)}
+
+.pipeline-toolbar { display:flex; gap:var(--board-column-gap); align-items:center; flex-wrap:wrap; margin-bottom:9px; }
+.pipeline-board {
+  display:flex;
+  align-items:stretch;
+  gap:var(--board-column-gap);
+  background:var(--board-surface);
+  overflow:auto;
+  min-width:0;
+  max-width:100%;
+  min-height:390px;
+  max-height:min(65vh,680px);
+  padding:0 1px 9px;
+}
+.pipeline-column {
+  --column-surface:color-mix(in srgb,var(--stage) var(--board-column-tint),var(--board-surface));
+  --drop-target-background:color-mix(in srgb,var(--stage) var(--board-drop-tint),var(--board-surface));
+  flex:0 0 268px;
+  min-height:365px;
+  border:1px solid color-mix(in srgb,var(--stage) 18%,var(--board-stage-border-base));
+  border-radius:var(--board-column-radius);
+  background:var(--column-surface);
+  transition:flex-basis .18s,background .13s;
+  scroll-margin-inline:3px;
+}
+.pipeline-column > header {
+  display:flex; align-items:center; gap:6px; position:sticky; top:0; z-index:1;
+  min-height:36px; padding:3px 7px; background:var(--column-surface);
+  border-radius:var(--board-column-radius) var(--board-column-radius) 0 0;
+}
+.pipeline-column > header h2 { flex:1; font-size:13px; }
+.stage-badge { display:inline-flex; align-items:center; gap:calc(var(--board-control-gap) + 2px); color:var(--board-text); }
+.stage-badge::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--stage); flex:none; }
+.pipeline-column.column-collapsed { flex-basis:128px; }
+.column-collapsed > header { flex-wrap:wrap; }
+.column-cards { display:grid; gap:var(--board-card-gap); padding:var(--board-column-padding); align-content:start; }
+.column-empty { padding:8px; color:var(--board-text-secondary); font-size:12px; }
+.pipeline-column.drop-target { border-color:var(--stage); background:var(--drop-target-background); }
+.pipeline-card {
+  background:var(--board-card-surface);
+  color:var(--board-text);
+  border:1px solid var(--board-border);
+  border-radius:var(--board-card-radius);
+  padding:var(--board-card-padding);
+  min-width:0;
+}
+.pipeline-card:hover { border-color:var(--board-hover-border); }
+.pipeline-card.marked { border-color:var(--board-selected-border); }
+.pipeline-card[data-dragging=true] { opacity:var(--board-drag-opacity); }
+.pipeline-card p { color:var(--board-text-secondary); font-size:11px; margin:0 0 2px; padding-left:var(--board-card-inset); }
+.pipeline-card > .pool-label { margin-left:var(--board-card-inset); }
+.card-title { display:flex; align-items:center; gap:var(--board-control-gap); }
+.card-title .candidate-name { flex:1; }
+.drag-handle { cursor:grab; touch-action:none; width:22px; }
+.drag-overlay { box-shadow:0 8px 24px var(--board-drag-shadow); }
+.card-menu { position:relative; min-width:0; }
+.card-menu > summary { list-style:none; cursor:pointer; }
+.card-menu > summary::-webkit-details-marker { display:none; }
+.card-menu[open] { z-index:3; }
+.card-menu .card-menu-items { position:absolute; right:0; top:calc(100% + 3px); }
+.board-target { display:flex; flex-direction:column; gap:3px; min-width:72px; margin-right:4px; color:var(--board-text-secondary); font-size:11px; }
+
+@media(max-width:560px) {
+  .pipeline-board { min-height:330px; }
+  .pipeline-column { min-height:310px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .pipeline-column { transition:none; }
+}
+
+.outcomes{padding:9px 0}.outcomes>summary{cursor:pointer;margin-bottom:6px}
+.stage-setting{margin-bottom:4px;flex-wrap:nowrap}.stage-setting input{flex:1;min-width:0}

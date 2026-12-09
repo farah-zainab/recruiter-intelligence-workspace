@@ -6,3 +6,13 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+[[redirects]]
+  from = "/design-system"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/design-system/"
+  to = "/index.html"
+  status = 200

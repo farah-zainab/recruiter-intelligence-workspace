@@ -1,0 +1,44 @@
+:root {
+  --board-neutral-white: #fff;
+  --board-surface: var(--board-neutral-white);
+  --board-card-surface: var(--board-neutral-white);
+  --board-text: var(--ink);
+  --board-text-secondary: var(--muted);
+  --board-border: var(--border);
+  --board-stage-border-base: #f0eff3;
+  --board-focus-ring: #625495;
+  --board-selected-border: #9b8cb6;
+  --board-hover-border: #d7d4de;
+  --board-priority-text: #785a27;
+  --board-priority-fill: #d9bd794a;
+  --board-menu-shadow: #27272a10;
+  --board-drag-shadow: #27272a22;
+  --board-status-qualified: #328060;
+  --board-status-qualified-text: #276a50;
+  --board-status-surprise: #7962b3;
+  --board-status-surprise-text: #654f9a;
+  --board-status-clarification: #a38245;
+  --board-status-clarification-text: #755721;
+  --board-status-low-alignment: #a1a1aa;
+  --board-status-low-alignment-text: #565662;
+  --board-stage-shortlisted: #8975b5;
+  --board-stage-screening: #7796bb;
+  --board-stage-interview-1: #b99a58;
+  --board-stage-interview-2: #bd9461;
+  --board-stage-final: #b58ca5;
+  --board-stage-offer: #659f91;
+  --board-stage-hired: #639b72;
+  --board-column-gap: 7px;
+  --board-card-gap: 6px;
+  --board-card-padding: 4px 7px 6px;
+  --board-card-inset: 4px;
+  --board-column-padding: 5px;
+  --board-card-radius: 6px;
+  --board-column-radius: 7px;
+  --board-menu-radius: 5px;
+  --board-drag-opacity: .35;
+  --board-column-tint: 6%;
+  --board-drop-tint: 12%;
+}
+
+:root { --board-control-gap: 4px; }
