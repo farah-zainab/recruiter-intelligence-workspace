@@ -32,7 +32,7 @@ function failureMessage(error: unknown) {
   if (!(error instanceof Error)) return 'PDF processing failed. Retry or export the document as a new PDF.';
   if (error.name === 'PasswordException') return 'This PDF is password-protected. Upload an unlocked copy.';
   if (error.name === 'InvalidPDFException') return 'This PDF could not be read. Export it as a new PDF and upload again.';
-  if (error instanceof TypeError || /worker|module/i.test(error.message)) return 'The local PDF reader did not start or complete. Reload the page and retry in an up-to-date browser.';
+  if (error.name === 'UnknownErrorException' || error instanceof TypeError || /worker|module|processing modes/i.test(error.message)) return 'The local PDF reader did not start or complete. Reload the page and retry in an up-to-date browser.';
   return error.message || 'PDF processing failed. Retry or export the document as a new PDF.';
 }
 

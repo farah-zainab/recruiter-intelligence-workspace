@@ -7,7 +7,47 @@ export function loadPdf(data: ArrayBuffer) {
   return getDocument({ data, useSystemFonts: true, disableFontFace: true });
 }
 
+let sameThreadWorker: Promise<unknown> | undefined;
+
+function enableSameThreadWorker() {
+  // The legacy worker module registers its handler on globalThis when loaded.
+  // PDF.js recognizes that handler and selects its local loopback port.
+  sameThreadWorker ??= import(/* @vite-ignore */ new URL(worker, location.href).href).catch(error => {
+    sameThreadWorker = undefined;
+    throw error;
+  });
+  return sameThreadWorker;
+}
+
 export async function extractPdf(bytes: ArrayBuffer) {
+  const fallback = sameThreadWorker;
+  try {
+    await fallback;
+    return await readText(bytes);
+  } catch (error) {
+    logPdfFailure('Extraction', error);
+    if (fallback || !(error instanceof Error) ||
+      error.name !== 'UnknownErrorException' ||
+      !('details' in error && typeof error.details === 'string' && /^TypeError\b/.test(error.details))) throw error;
+
+    try {
+      await enableSameThreadWorker();
+      return await readText(bytes);
+    } catch (retryError) {
+      logPdfFailure('Same-thread retry', retryError);
+      throw new Error('PDF extraction failed in both local processing modes.', { cause: retryError });
+    }
+  }
+}
+
+function logPdfFailure(phase: string, error: unknown) {
+  if (new URLSearchParams(location.search).get('pdfDiagnostics') === '1') {
+    // Log the original Error object, including its stack and PDF.js worker details.
+    console.error(`[PDF] ${phase}`, error, error instanceof Error && 'details' in error ? error.details : undefined);
+  }
+}
+
+async function readText(bytes: ArrayBuffer) {
   // PDF.js transfers the input to its worker. Retain the original for retries and viewing.
   const task = loadPdf(bytes.slice(0));
   try {
