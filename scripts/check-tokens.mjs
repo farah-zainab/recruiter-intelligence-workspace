@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import ts from 'typescript';
+import { findHexColors, validateCss } from '../src/board/token-validation.mjs';
 
 const { values } = parseArgs({ options: { root: { type: 'string', default: '.' } } });
 const files = [
@@ -9,27 +10,15 @@ const files = [
   'src/board/design-system.css',
   'src/board/components.tsx',
   'src/board/design-system.tsx',
+  'src/board/showcase-examples.tsx',
   'src/pipeline.tsx',
 ];
-const hexColor = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{4}|[\da-f]{3})(?![\da-f\w-])/gi;
 const violations = [];
 
 for (const file of files) {
   const source = readFileSync(resolve(values.root, file), 'utf8');
-  function reportMatches(value, offset) {
-    for (const match of value.matchAll(hexColor)) {
-      const line = source.slice(0, offset + match.index).split('\n').length;
-      violations.push({ file, line, value: match[0] });
-    }
-  }
-
   if (file.endsWith('.css')) {
-    // Preserve offsets when blanking comments. Scan declaration values rather than selectors.
-    const css = source.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' '));
-    for (const match of css.matchAll(/(?:^|[;{])\s*(?:--)?[\w-]+\s*:\s*([^{};]+)/g)) {
-      const value = match[1];
-      reportMatches(value, match.index + match[0].length - value.length);
-    }
+    violations.push(...validateCss(source).map(violation => ({ file, ...violation })));
     continue;
   }
 
@@ -38,7 +27,7 @@ for (const file of files) {
     if (ts.isJsxAttribute(node) && ['style', 'className', 'fill', 'stroke', 'color'].includes(node.name.getText(tree)) && node.initializer) {
       function checkLiteral(literal) {
         if (ts.isStringLiteral(literal) || ts.isTemplateLiteralToken(literal)) {
-          reportMatches(literal.getText(tree), literal.getStart(tree));
+          violations.push(...findHexColors(source, literal.getText(tree), literal.getStart(tree)).map(violation => ({ file, ...violation })));
         }
         ts.forEachChild(literal, checkLiteral);
       }

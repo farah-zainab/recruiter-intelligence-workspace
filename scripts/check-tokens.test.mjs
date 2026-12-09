@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { validateCss } from '../src/board/token-validation.mjs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -16,11 +17,16 @@ test('rejects raw colors and accepts tokens while excluding comments and unrelat
     put('src/board/design-system.css');
     put('src/board/design-system.tsx', '<a href="#face">Section</a>');
     put('src/pipeline.tsx');
-    put('src/board/board.css', '/* #ed1 */\n.pipeline-card { border: 1px solid #ffffff; }');
+    put('src/board/showcase-examples.tsx');
+    const css = '/* #ed1 */\n.pipeline-card { border: 1px solid #ffffff; }';
+    put('src/board/board.css', css);
     put('src/board/components.tsx', '<div className="bg-[#abc]" style={{ color: "#1234" }} />');
     const failing = check();
     assert.equal(failing.status, 1);
-    assert.match(failing.stderr, /src\/board\/board.css:2.*#ffffff/);
+    const [violation] = validateCss(css);
+    assert.equal(violation.line, 2);
+    assert.equal(violation.value, '#ffffff');
+    assert.ok(failing.stderr.includes(`src/board/board.css:${violation.line}  Hard-coded color: ${violation.value}`));
     assert.match(failing.stderr, /src\/board\/components.tsx:1.*#abc/);
     assert.match(failing.stderr, /src\/board\/components.tsx:1.*#1234/);
     assert.match(failing.stderr, /3 violations found/);

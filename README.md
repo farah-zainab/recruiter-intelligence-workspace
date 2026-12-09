@@ -50,3 +50,11 @@ Open `/design-system` after running `npm ci` and `npm run dev`. The foundations 
 - Run `npm run test:tokens` for a disposable failing and passing example. Run `npm run build` and `npm test` for production-build browser checks.
 
 For Netlify review after approval, use the existing Vite settings in `netlify.toml` (Node 22, `npm run build`, publish `dist`). The configuration rewrites direct requests for `/design-system` to the same application. Verify direct navigation and refresh on the resulting deploy.
+
+### W9R showcase and validation
+
+The component examples use the production CandidateCard, StageBadge, PoolLabel and MoveSelect. The playground uses a separate in-memory fictional job. The original and live token previews use the shared board stylesheet, with the control-gap override scoped to the live container.
+
+The browser sandbox and Node CLI import the same CSS declaration scanner and hexadecimal matcher from `src/board/token-validation.mjs`. The sandbox checks its editable CSS input. The CLI scans its explicit file list in `scripts/check-tokens.mjs` and uses TypeScript’s parser to inspect literal values within the `style`, `className`, `fill`, `stroke` and `color` JSX attributes in its configured TSX files. The check looks for three-, four-, six- and eight-digit hex notation. It does not resolve CSS variables, evaluate dynamic expressions, flag other color syntaxes, or check the palette definitions in `tokens.css`.
+
+The Board tokens GitHub Actions workflow uses Node 22 and npm for matching pull requests and pushes to `main`. It runs `npm run check:tokens` and `npm run test:tokens`. Merge enforcement depends on separate GitHub branch protection settings.
