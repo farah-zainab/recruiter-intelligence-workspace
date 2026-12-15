@@ -16,6 +16,27 @@ Open the URL Vite prints. All data is local to the browser. Workspace Settings c
 
 See [product specification](docs/PRODUCT_SPEC.md), [design system](docs/DESIGN_SYSTEM.md) and [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
+
+## Product and engineering overview
+
+A design engineering showcase for reviewing applications, organizing evidence and managing recruitment stages. The design separates candidate classification from recruiter-controlled pipeline decisions. The workspace is a local demonstration, not an automated hiring decision system.
+
+### Architecture
+
+```mermaid
+flowchart TD
+  A[Local PDF import] --> B[PDF.js extraction]
+  B --> C[IndexedDB workspace]
+  C --> D[Candidate review and pipeline]
+  E[Simulated sample assessment] --> D
+  F[Semantic tokens and shared components] --> D
+  F --> G[Living design system]
+  H[Token validation CLI and sandbox] --> F
+```
+
+React, TypeScript, Vite, Tailwind CSS, dnd-kit, Motion and PDF.js are declared dependencies. Explore the living documentation at `/design-system` locally. The token checks are deliberately scoped and are not a complete accessibility or CSS audit. Keyboard and browser validation should be reviewed alongside the existing test suite; no fresh test results are asserted here.
+
+
 ## Source map
 
 - `src/domain.ts` defines jobs, candidates, simulated evidence, classification and deterministic demo records.
