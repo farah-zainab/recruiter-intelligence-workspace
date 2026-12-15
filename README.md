@@ -1,5 +1,31 @@
 # Recruiter Intelligence Workspace
 
+## Project overview
+
+**Focus:** Complex recruitment workflows, component engineering and design-system governance.
+
+[Portfolio](https://www.farahzainab.com/) · [Product specification](docs/PRODUCT_SPEC.md) · [Design system documentation](docs/DESIGN_SYSTEM.md)
+
+### Design and engineering decisions
+
+- Separate recruitment stages from candidate classification to preserve independent decision states.
+- Keep fictional records and PDF processing local to the browser.
+- Reuse production components in living documentation and validate scoped colour-token rules through a shared browser and CLI implementation.
+- Preserve explicit human decisions and distinguish simulated assessment from real AI inference.
+
+### Architecture overview
+
+```mermaid
+flowchart TD
+  UI[Workspace UI] --> Domain[Domain logic]
+  UI --> Components[Shared board components]
+  Components --> Tokens[Semantic design tokens]
+  Docs[Living documentation] --> Components
+  Domain --> Storage[IndexedDB]
+  PDF[Local PDF processing] --> Storage
+  Validation[Token validation] --> Components
+```
+
 A local portfolio demo with fictional candidate records and simulated assessment. Use Node.js 22+.
 
 ```sh
